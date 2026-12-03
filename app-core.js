@@ -233,9 +233,12 @@ function progressOf(doc,p,today){
  var oth={};doc.plans.forEach(function(q){if(q.status==='active'&&q.id!==p.id)q.tasks.forEach(function(t){oth[t.date]=(oth[t.date]||0)+(t.minutes||0)})});   // 勉強できる時間は、ほかの進行中の計画と共有
  if(days(from,end)>=0&&p.type!=='habit')E._internal.buildDays(from,end,rowOf(p.input)).days.forEach(function(d){if(d.kind==='study')cap+=Math.max(0,d.cap-(oth[d.date]||0))});
  var set={};p.tasks.forEach(function(t){if(rec[t.id])set[t.date]=1});Object.keys(rec).forEach(function(k){if(k.indexOf('time:')===0)set[k.slice(5)]=1});
+ // ペース：直近7日（昨日まで）に、組まれていた量のうち、どれだけできたか。このペースが続くと、残りが期間内に終わるかを見る（終わらなくなる前に、知らせる）
+ var pace={ratio:null},slow=false;if(p.type!=='habit'){var pl=0,pd=0,pdays={};p.tasks.forEach(function(t){if(t.rescheduled||t.date>=today||t.date<add(today,-7))return;pl+=t.minutes||0;pd+=(t.minutes||0)*fraction(t,rec[t.id]);pdays[t.date]=1});if(pl>=90&&Object.keys(pdays).length>=3){pace.ratio=Math.round(pd/pl*100);slow=pace.ratio<90&&remaining>cap*(pace.ratio/100)&&remaining<=cap}}
  var streak=0,d=set[today]?today:add(today,-1);while(set[d]){streak++;d=add(d,-1)}
  return {planId:p.id,achievement:{thisWeek:pct(ws,add(ws,6)),lastWeek:pct(add(ws,-7),add(ws,-1)),twoWeeksAgo:pct(add(ws,-14),add(ws,-8)),overall:pct(p.start,today)},
   reschedCount:p.tasks.filter(function(t){return t.date<today&&!rec[t.id]&&t.rescheduled}).length,reschedFirst:p.tasks.filter(function(t){return t.date<today&&!rec[t.id]&&t.rescheduled}).reduce(function(a,t){return !a||t.date<a?t.date:a},null),missedCount:missed.length,missedFirst:missed.reduce(function(a,t){return !a||t.date<a?t.date:a},null),missedMinutes:missed.reduce(function(a,t){return a+t.minutes},0),remainingMinutes:Math.round(remaining),capacityMinutes:cap,
+  paceRatio:pace.ratio,slow:slow,
   fits:p.type==='habit'||remaining<=cap,needsReplan:p.type!=='habit'&&missed.length>0,streak:streak};
 }
 

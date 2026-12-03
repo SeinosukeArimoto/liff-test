@@ -227,6 +227,7 @@ function noticeItems(){const d=doc(),aps=C.activePlans(d),multi=aps.length>1,lis
    if(pr.needsReplan)list.push({cls:'alert',html:pre+'<b>未記録があります</b>（'+pr.missedCount+'個）',act:btn('記録する','date','primary',{date:pr.missedFirst})+(pr.fits?btn('組み直す','replan','secondary',{id:p.id}):'')});
    if(pr.reschedCount>0)list.push({cls:'notice',html:pre+'<b>過去に記録のない日があります</b>（組み直し済み '+pr.reschedCount+'個）',act:btn('記録する','date','secondary',{date:pr.reschedFirst})});
    if(!pr.fits)list.push({cls:'alert',html:pre+'<b>このままだと期間内に終わりません</b>'});
+   else if(pr.slow)list.push({cls:'alert',html:pre+'<b>このままのペースだと期間内に終わりません</b>（直近1週間は、予定の'+pr.paceRatio+'%）',act:btn('勉強時間を見直す','page','secondary',{page:'avail'})});
   }});
  return list}
 function bellRow(){if(S.role==='teacher')return '';const n=noticeItems().length;return '<span class="bellrow">'+'<button type="button" class="bellbtn" data-action="page" data-page="notices" aria-label="お知らせ'+(n?'（'+n+'件）':'（なし）')+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+ICON_BELL+'</svg>'+(n?'<i class="badge">'+(n>9?'9+':n)+'</i>':'')+'</button></span>'}
