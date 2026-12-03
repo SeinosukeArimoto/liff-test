@@ -126,7 +126,7 @@ function jukenStep(w){
 // 教材の画面（志望校と偏差値の画面とは別）：持っている教材を入れる
 function jukenOwnStep(w){
  const j=w.input.juken=w.input.juken||jukenDraft();if(!JC)return hint('受験逆算のデータを読み込めませんでした。画面を開き直してください。');
- const cat=JC.catalog?JC.catalog():{},mi=Object.keys(cat).filter(id=>jukenSubj(j,cat[id])).map(id=>({v:id,t:cat[id][0],s:cat[id][1],k:nz(cat[id][0])}));
+ const cat=JC.catalog?JC.catalog():{},mi=Object.keys(cat).filter(id=>jukenSubj(j,cat[id])).filter(id=>!j.owned.some(o=>o.id===id)).map(id=>({v:id,t:cat[id][0],s:cat[id][1],k:nz(cat[id][0])}));
  const ownRows=j.owned.map((o,i)=>'<div class="planrow"><span class="nm">'+esc(o.name)+'</span>'+btn('外す','removeOwn','secondary sm',{i})+'</div>').join('');
  return card('持っている教材','<p class="caption">勉強する科目の教材だけ入れてください</p>'+ownRows+combo('教材を追加（なくてもOK）','ownPick',mi,'','教材名を入力',true));
 }
