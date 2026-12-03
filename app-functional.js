@@ -119,12 +119,16 @@ function jukenStep(w){
  const devRow=j.band?(other?field('志望校の偏差値','dev',j.dev==null?'':j.dev,'number','min="30" max="85" step="0.5" inputmode="decimal"'):'<div class="kv"><span>志望校の偏差値</span><b>'+(j.dev==null?'—':j.dev)+'</b></div>'):'';
  const box=x=>'<div class="subjrow"><label class="checkrow"><input type="checkbox" name="subj" value="'+esc(x)+'" '+(j.subjects.includes(x)?'checked':'')+'> '+esc(x)+'</label><input name="sdev|'+esc(x)+'" type="number" min="20" max="85" step="0.5" inputmode="decimal" placeholder="偏差値" aria-label="'+esc(x)+'の偏差値" value="'+((j.subjectDevs||{})[x]==null?'':j.subjectDevs[x])+'"></div>';
  j.subjectDevs=j.subjectDevs||{};
+  const examSel='<label class="field">入試の年月<select name="examYm" required><option value="">選んでください</option>'+(()=>{const y0=Number(S.date.slice(0,4)),m0=Number(S.date.slice(5,7)),o=[];for(let k=0;k<40;k++){const m=(m0-1+k)%12+1,y=y0+Math.floor((m0-1+k)/12),v=y+'-'+String(m).padStart(2,'0');o.push('<option value="'+v+'" '+(j.examYm===v?'selected':'')+'>'+y+'年'+m+'月</option>')}return o.join('')})()+'</select></label>';
+ return card('志望校',univSel+deptSel+bandSel+devRow+examSel)
+ +card('勉強する科目といまの偏差値','<p class="caption">偏差値がわかる科目だけ入れてください。わからない科目は空のままで大丈夫です</p>'+select('模試の種類','mockType',['河合','東進','進研','駿台'],j.mockType)+(JC.subjectsOf?JC.subjectsOf():[]).map(box).join(''));
+}
+// 教材の画面（志望校と偏差値の画面とは別）：持っている教材を入れる
+function jukenOwnStep(w){
+ const j=w.input.juken=w.input.juken||jukenDraft();if(!JC)return hint('受験逆算のデータを読み込めませんでした。画面を開き直してください。');
  const cat=JC.catalog?JC.catalog():{},mi=Object.keys(cat).filter(id=>jukenSubj(j,cat[id])).map(id=>({v:id,t:cat[id][0],s:cat[id][1],k:nz(cat[id][0])}));
  const ownRows=j.owned.map((o,i)=>'<div class="planrow"><span class="nm">'+esc(o.name)+'</span>'+btn('外す','removeOwn','secondary sm',{i})+'</div>').join('');
- const examSel='<label class="field">入試の年月<select name="examYm" required><option value="">選んでください</option>'+(()=>{const y0=Number(S.date.slice(0,4)),m0=Number(S.date.slice(5,7)),o=[];for(let k=0;k<40;k++){const m=(m0-1+k)%12+1,y=y0+Math.floor((m0-1+k)/12),v=y+'-'+String(m).padStart(2,'0');o.push('<option value="'+v+'" '+(j.examYm===v?'selected':'')+'>'+y+'年'+m+'月</option>')}return o.join('')})()+'</select></label>';
- return card('志望校',univSel+deptSel+bandSel+devRow+examSel)
- +card('勉強する科目といまの偏差値','<p class="caption">偏差値がわかる科目だけ入れてください。わからない科目は空のままで大丈夫です</p>'+select('模試の種類','mockType',['河合','東進','進研','駿台'],j.mockType)+(JC.subjectsOf?JC.subjectsOf():[]).map(box).join(''))
- +card('持っている教材','<p class="caption">勉強する科目の教材だけ入れてください</p>'+ownRows+combo('教材を追加（なくてもOK）','ownPick',mi,'','教材名を入力',true));
+ return card('持っている教材','<p class="caption">勉強する科目の教材だけ入れてください</p>'+ownRows+combo('教材を追加（なくてもOK）','ownPick',mi,'','教材名を入力',true));
 }
 // 持っている教材のうち、計画で使うもの（レベルが合うもの）だけ、次のページで「終わっている？」を聞く。当てはまるものがなければ、そのページは出ない
 function jukenSubj(j,m){const ss=j.subjects||[];return ss.find(x=>x===m[1])||ss.find(x=>x.startsWith(m[1]))||null}
@@ -155,7 +159,7 @@ function jukenCapture(data,w){
 
 }
 function wizardSteps(a){let b=baseSteps(a);if(a._rebuild)b=b.filter(x=>x!==0);return a._firstTime?[6,...b]:b}
-function baseSteps(a){return a.type==='juken'?[0,3,...(a.juken&&jukenUsable(a.juken).length?[7]:[]),5]:a.type==='habit'?[0,1,2,3,5]:a.type==='task'?(a._skipMat?[0,1,5]:[0,1,3,5]):a._skipMat?[0,1,2,5]:[0,1,2,3,5]}
+function baseSteps(a){return a.type==='juken'?[0,3,8,...(a.juken&&jukenUsable(a.juken).length?[7]:[]),5]:a.type==='habit'?[0,1,2,3,5]:a.type==='task'?(a._skipMat?[0,1,5]:[0,1,3,5]):a._skipMat?[0,1,2,5]:[0,1,2,3,5]}
 function nextStep(w,dir){const st=wizardSteps(w.input),i=st.indexOf(w.step);return st[Math.min(st.length-1,Math.max(0,(i<0?0:i)+dir))]}
 function jukenInput(a){const j=a.juken,end=C.add(S.date,180),exam=(j.examYm||'')+'-15';return {...a,title:'大学受験'+(j.univ?'：'+j.univ:''),target:a.target||'',start:S.date,goal:exam>S.date&&exam<end?exam:end,materials:[],juken:{band:j.band,examYm:j.examYm,univ:j.univ,dev:j.dev,mockType:j.mockType||'河合',mockScore:null,subjectDevs:j.subjectDevs||{},finished:j.finished||[],others:j.others,subjects:j.subjects,owned:jukenMerged(j).owned,doneMats:jukenMerged(j).doneMats,route:'',autoTasks:true}}}
 function badge(t,cls=''){return '<span class="chip-s '+cls+'">'+esc(t)+'</span>'}
@@ -319,7 +323,7 @@ function matBlock(m,i,head,extra){return '<div class="material"><h3>'+head+'</h3
 function wizardView(){
  const prev=C.active(doc()),w=S.wizard;if(!w)return noPlan();if(w.input.type==='juken'&&!wizardSteps(w.input).includes(w.step))w.step=3;
  const a=w.input,n=w.step,steps=wizardSteps(a),idx=steps.indexOf(n)+1,total=steps.length;
- ensureDraft(a);const q=['どんな計画？','名前と目標','いつからいつまで？',a.type==='juken'?'志望校と今の学力':a.type==='habit'?'毎日のタスク':a.type==='task'?'課題を入れる':'何をどこまで？','勉強できる時間',(w.rebuildId?'この内容で修正しますか？':'この内容で作成しますか？'),'勉強に使える時間','持っている教材は終わっている？'];
+ ensureDraft(a);const q=['どんな計画？','名前と目標','いつからいつまで？',a.type==='juken'?'志望校と今の学力':a.type==='habit'?'毎日のタスク':a.type==='task'?'課題を入れる':'何をどこまで？','勉強できる時間',(w.rebuildId?'この内容で修正しますか？':'この内容で作成しますか？'),'勉強に使える時間','持っている教材は終わっている？','持っている教材'];
  const help=[];
  const days=['月','火','水','木','金','土','日'],opts=[[0,'休む'],[30,'30分'],[60,'1時間'],[90,'1時間半'],[120,'2時間'],[180,'3時間']];
  let body='';
@@ -328,7 +332,7 @@ function wizardView(){
  if(n===2&&!a.start)a.start=S.date;
  if(n===2)body='<div class="inlinefields">'+(w.rebuildId&&a.start<S.date?'<label class="field">いつから<span class="ro">'+esc(mdw(a.start))+'</span><input type="hidden" name="start" value="'+esc(a.start)+'"></label>':field('いつから','start',a.start,'date','min="'+S.date+'" required'))+field('いつまで','goal',a.goal,'date','min="'+(w.rebuildId&&a.start<S.date?S.date:a.start)+'" required')+'</div>';
  if(n===3&&a.type==='juken')body=jukenStep(w);
- if(n===7)body=jukenDoneStep(w);
+ if(n===8&&a.type==='juken')body=jukenOwnStep(w);  if(n===7)body=jukenDoneStep(w);
  if(n===3&&a.type==='habit')body=a.habit.tasks.map((h,i)=>'<div class="material"><h3>タスク '+(i+1)+'</h3>'+field('タスクの名前','ht'+i+'_name',h.name,'text','required maxlength="120" placeholder="例：英単語"')+'<div class="inlinefields">'+field('1日の量','ht'+i+'_amount',h.amount,'number','min="1" max="10000" required inputmode="numeric"')+select('数え方','ht'+i+'_unit',HAB_UNITS,h.unit)+'</div>'+hmField(HM(h.unit),'ht'+i+'_unitMin',h.unitMin,1,60)+(a.habit.tasks.length>1?btn('このタスクを外す','removeHabitTask','secondary',{index:i}):'')+'</div>').join('')+(a.habit.tasks.length<5?btn('＋ タスクを足す','addHabitTask','secondary'):'')
  if(n===3&&a.type==='task')body=a.homeworks.map((h,i)=>'<div class="material"><h3>課題 '+(i+1)+'</h3>'+field('課題の名前','h'+i+'_name',h.name,'text','required maxlength="120" placeholder="例：数学の問題集"')+select('科目','h'+i+'_subject',H_SUBJ,h.subject)+'<div class="inlinefields">'+field('残りの量','h'+i+'_amount',h.amount,'number','min="1" max="100000" required inputmode="numeric"')+select('数え方','h'+i+'_unit',[['ページ','ページ'],['枚','枚'],['問題の番号','問']],h.unit)+'</div>'+field('提出日','h'+i+'_due',h.due,'date','min="'+S.date+'" required')+hmField(ML(h.unit),'h'+i+'_unitMin',h.unitMin,1,60)+(a.homeworks.length>1?btn('この課題を外す','removeHw','secondary',{index:i}):'')+'</div>').join('')+(a.homeworks.length<10?btn('＋ 課題を足す','addHw','secondary'):'')
  if(n===3&&a.type!=='juken'&&a.type!=='habit'&&a.type!=='task')body=a.materials.map((m,i)=>matBlock(m,i,'教材 '+(i+1),(a.materials.length>1?btn('この教材を外す','removeMaterial','secondary',{index:i}):''))).join('')+(a.materials.length<10?btn('＋ 教材を足す','addMaterial','secondary'):'');
@@ -338,7 +342,7 @@ function wizardView(){
   body='<div class="card">'+rows+'</div>'+(a.type==='juken'&&a.juken?jukenRedoCard(a.juken):'')+(w.rebuildId?'<div class="notice">今日以降に取り組むことを新しい日程で組み直します。'+(a.type==='juken'?' 教材の期間は新しい条件で組み直します。講師が直した期間はやり直しになります。':'')+'</div>':(prev?'<div class="notice">現在の計画と並行しない場合は過去に作成した計画を設定から停止してください。</div>':''))}
  return '<form id="wizardForm" data-form="wizard" class="inputcard" novalidate>'+'<div class="wizhead">'+btn('‹ やめる','leaveWizard','back')+(w.rebuildId?'':btn('一時保存','interrupt','linkbtn'))+'</div><h1 class="page-title">'+(w.rebuildId?'計画を修正':'計画を作る')+'</h1>'+(a._rebuild?'<div class="wizkind">修正：'+(a.type==='juken'?'志望校・入試年月などを修正します':'<b>名前・目標・日程</b>を修正します')+'</div>':n!==0&&n!==6&&TYPE_INFO[a.type]?'<div class="wizkind">作成中の計画：<b>'+esc(TYPE_INFO[a.type][0])+'</b>'+'</div>':'')+'<div class="chat-progress"><span>'+(n===5?'確認':idx+' / '+(total-1))+'</span>'+progress(Math.round(idx/total*100))+'</div><h1 class="wizq">'+q[n]+'</h1>'+(S.students.length>1||S.role==='teacher'?'<p class="subtle">'+esc(item().name)+'さん</p>':'')+body+'<div class="wizbar'+(idx>1?'':' one')+'">'+(idx>1?btn('前の質問へ','wizardBack','secondary'):'')+'<button class="primary">'+(n===5?(w.rebuildId?'この内容で修正する':'この内容で作成する'):'次へ')+'</button></div></form>'}
 function addEst(){const f=document.querySelector('form[data-form=editTask]'),m=$('addMin');if(!f||!m||S.taskId)return;const g=n=>Number((f.querySelector('[name='+n+']')||{}).value),u=(f.querySelector('[name=unit]')||{}).value,fr=g('from'),to=g('to'),um=g('unitMinutes')||5;m.textContent=to>=fr&&fr>0?Math.max(1,Math.ceil((to-fr+1)/(u==='単語の番号'?10:1))*Math.ceil(um*1.5)):'—'}
-function captureWizard(){const f=$('wizardForm');if(!f||!S.wizard)return;const data=hmData(f),a=S.wizard.input,n=S.wizard.step;if(n===0)a.type=data.get('type');if(n===1){a.title=data.get('title');a.target=data.get('target')}if(n===2){a.start=data.get('start');a.goal=data.get('goal')}if(n===3&&a.type==='juken')jukenCapture(data,S.wizard);if(n===7)jukenCaptureMats(data,S.wizard);if(n===5&&a.type==='juken'&&a.juken){const j=a.juken;j.redo=j.redo||{};jukenRecIds(j).forEach(id=>{j.redo[id]=data.has('redo|'+id)})}
+function captureWizard(){const f=$('wizardForm');if(!f||!S.wizard)return;const data=hmData(f),a=S.wizard.input,n=S.wizard.step;if(n===0)a.type=data.get('type');if(n===1){a.title=data.get('title');a.target=data.get('target')}if(n===2){a.start=data.get('start');a.goal=data.get('goal')}if(n===3&&a.type==='juken')jukenCapture(data,S.wizard);if(n===8&&a.type==='juken')S.wizard.ownq=data.get('ownq')||'';if(n===7)jukenCaptureMats(data,S.wizard);if(n===5&&a.type==='juken'&&a.juken){const j=a.juken;j.redo=j.redo||{};jukenRecIds(j).forEach(id=>{j.redo[id]=data.has('redo|'+id)})}
  if(n===3&&a.type==='habit')a.habit.tasks=a.habit.tasks.map((h,i)=>({name:data.get('ht'+i+'_name'),amount:Number(data.get('ht'+i+'_amount')),unit:data.get('ht'+i+'_unit'),unitMin:Number(data.get('ht'+i+'_unitMin'))}));
  if(n===3&&a.type==='task')a.homeworks=a.homeworks.map((h,i)=>({name:data.get('h'+i+'_name'),subject:data.get('h'+i+'_subject'),unit:data.get('h'+i+'_unit'),amount:Number(data.get('h'+i+'_amount')),due:data.get('h'+i+'_due')||'',unitMin:data.get('h'+i+'_unitMin')||''}));
  if(n===3&&a.type!=='juken'&&a.type!=='habit'&&a.type!=='task')a.materials=a.materials.map((m,i)=>({name:data.get('m'+i+'_name'),subject:data.get('m'+i+'_subject'),unit:data.get('m'+i+'_unit'),from:Number(data.get('m'+i+'_from')),to:Number(data.get('m'+i+'_to')),minutes:Number(data.get('m'+i+'_minutes'))}));if(n===4){if(data.get('day0')!=null)a.availability=a.availability.map((_,i)=>Number(data.get('day'+i)));a.reserveDay=data.get('reserveDay')||'';a.busyDates=(a.busyDates||[]).map((_,i)=>({from:data.get('bf'+i)||'',to:data.get('bt'+i)||''}))}saveDraft()}
