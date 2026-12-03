@@ -23,15 +23,15 @@ function normalize(input,today){
 
  // Notion「計画アンケートv3」：C＝毎日のタスク（タスクごとに、1日の量・数え方・1つの時間。内部の種類名は habit のまま）、C'＝課題・タスク（残りの量・提出日・提出日が近い順・期間は1週間）
  if(a.type==='task'){
-  a.homeworks=(Array.isArray(a.homeworks)?a.homeworks:[]).map(function(h,i){h=h||{};var nm=text(h.name);if(!nm)fail('課題の名前を入力してください');var u=['ページ','枚','問題の番号'].indexOf(h.unit)>=0?h.unit:fail('数え方を選んでください');var um=(h.unitMin===''||h.unitMin==null)?null:number(h.unitMin,1,60);var fr=h.from==null?1:number(h.from,1,100000),am=number(h.amount,1,100000),due=date(h.due);if(due<a.start)fail('提出日は、開始日以降にしてください');return {name:nm,subject:text(h.subject||'学習',30),unit:u,amount:am,from:fr,due:due,unitMin:um,_i:i}});
+  a.homeworks=(Array.isArray(a.homeworks)?a.homeworks:[]).map(function(h,i){h=h||{};var nm=text(h.name);if(!nm)fail('課題の名前を入力してください');var u=['ページ','枚','問題の番号'].indexOf(h.unit)>=0?h.unit:fail('数え方を選んでください');var um=(h.unitMin===''||h.unitMin==null)?null:number(h.unitMin,1,360);var fr=h.from==null?1:number(h.from,1,100000),am=number(h.amount,1,100000),due=date(h.due);if(due<a.start)fail('提出日は、開始日以降にしてください');return {name:nm,subject:text(h.subject||'学習',30),unit:u,amount:am,from:fr,due:due,unitMin:um,_i:i}});
   if(!a.homeworks.length||a.homeworks.length>10)fail('課題は1〜10件で入力してください');
   a.homeworks.sort(function(x,y){return x.due<y.due?-1:x.due>y.due?1:x._i-y._i});a.homeworks.forEach(function(h){delete h._i});a.goal=a.homeworks[a.homeworks.length-1].due;if(days(a.start,a.goal)>180)fail('提出日は、開始日から180日以内にしてください');
   a.materials=a.homeworks.map(function(h){return {name:h.name,subject:h.subject,from:h.from,to:h.from+h.amount-1,unit:h.unit,minutes:h.unitMin==null?(/数学/.test(h.subject)?15:10):h.unitMin,provisional:h.unitMin==null}});}
  if(a.type==='habit'){
-  var hb=a.habit||{},hts=(Array.isArray(hb.tasks)?hb.tasks:[]).map(function(t){t=t||{};var nm=text(t.name);if(!nm)fail('タスクの名前を入力してください');var u=['ページ','問','個'].indexOf(t.unit)>=0?t.unit:fail('数え方を選んでください');return {name:nm,amount:number(t.amount,1,10000),unit:u,unitMin:number(t.unitMin,1,60)}});
+  var hb=a.habit||{},hts=(Array.isArray(hb.tasks)?hb.tasks:[]).map(function(t){t=t||{};var nm=text(t.name);if(!nm)fail('タスクの名前を入力してください');var u=['ページ','問','個'].indexOf(t.unit)>=0?t.unit:fail('数え方を選んでください');return {name:nm,amount:number(t.amount,1,10000),unit:u,unitMin:number(t.unitMin,1,360)}});
   if(!hts.length||hts.length>5)fail('タスクは1〜5件で入力してください');
   a.habit={tasks:hts};a.materials=[]}
- a.materials=(a.materials||[]).map(function(m){var name=text(m.name);if(!name)fail('教材・課題の名前を入力してください');return {name:name,subject:text(m.subject||'学習',30),from:number(m.from,1,100000),to:number(m.to,1,100000),unit:['ページ','問題の番号','単語の番号','枚'].indexOf(m.unit)>=0?m.unit:'ページ',minutes:number(m.minutes,1,60),provisional:!!m.provisional};});
+ a.materials=(a.materials||[]).map(function(m){var name=text(m.name);if(!name)fail('教材・課題の名前を入力してください');return {name:name,subject:text(m.subject||'学習',30),from:number(m.from,1,100000),to:number(m.to,1,100000),unit:['ページ','問題の番号','単語の番号','枚'].indexOf(m.unit)>=0?m.unit:'ページ',minutes:number(m.minutes,1,360),provisional:!!m.provisional};});
  var auto=a.type==='juken'&&a.juken&&a.juken.autoTasks&&Array.isArray(a.juken.subjects)&&a.juken.subjects.length>0;
  if((!a.materials.length&&!auto&&a.type!=='habit')||a.materials.length>10)fail('教材は1〜10個で入力してください');a.materials.forEach(function(m){if(m.to<m.from)fail('終わりの番号は始めの番号以上にしてください')});
  if(!Array.isArray(a.availability)||a.availability.length!==7)fail('曜日ごとの時間を入力してください');a.availability=a.availability.map(function(n){return number(n,0,720)});if(!a.availability.some(function(n){return n>0}))fail('少なくとも1日は勉強時間を選んでください');a.target=text(a.target,200);
@@ -426,21 +426,21 @@ function apply(doc,action,actor,ctx){
   if(!p)fail('計画が見つかりません');if(p.type==='habit'||p.type==='task'||p.juken)fail('この計画には、教材を足せません');
   var am=a.material||{},amn=text(am.name);if(!amn)fail('教材の名前を入力してください');var amats=p.input.materials=p.input.materials||[];
   if(amats.some(function(m){return m.name===amn}))fail('同じ名前の教材が、すでにあります');if(amats.length>=10)fail('教材は10個までです');
-  var nmat={name:amn,subject:text(am.subject||'学習',30),from:number(am.from,1,100000),to:number(am.to,1,100000),unit:['ページ','問題の番号','単語の番号','枚'].indexOf(am.unit)>=0?am.unit:'ページ',minutes:number(am.minutes,1,60),provisional:false};
+  var nmat={name:amn,subject:text(am.subject||'学習',30),from:number(am.from,1,100000),to:number(am.to,1,100000),unit:['ページ','問題の番号','単語の番号','枚'].indexOf(am.unit)>=0?am.unit:'ページ',minutes:number(am.minutes,1,360),provisional:false};
   if(nmat.to<nmat.from)fail('終わりの番号は始めの番号以上にしてください');
   amats.push(nmat);relayFuture(p,d,today,ctx,'m');
   msg='教材を追加：'+amn;break;
  case 'edit_material':
   if(!p)fail('計画が見つかりません');if(p.type==='habit'||p.type==='task'||p.juken)fail('この計画では、教材の範囲を修正できません');
   var en=text(a.name),emats=p.input.materials||[],em=emats.find(function(m){return m.name===en});if(!em)fail('その教材は、この計画にありません');
-  var ef=number(a.from,1,100000),et=number(a.to,1,100000),emin=number(a.minutes==null||a.minutes===''?em.minutes:a.minutes,1,60);if(et<ef)fail('終わりの番号は始めの番号以上にしてください');
+  var ef=number(a.from,1,100000),et=number(a.to,1,100000),emin=number(a.minutes==null||a.minutes===''?em.minutes:a.minutes,1,360);if(et<ef)fail('終わりの番号は始めの番号以上にしてください');
   em.from=ef;em.to=et;em.minutes=emin;relayFuture(p,d,today,ctx,'e');msg='教材の範囲を修正：'+en;break;
  case 'drop_material':
   if(!p)fail('計画が見つかりません');if(p.type==='habit'||p.type==='task'||p.juken)fail('この計画では、教材を外せません');
   var dn=text(a.name),dmats=p.input.materials||[];if(!dmats.some(function(m){return m.name===dn}))fail('その教材は、この計画にありません');if(dmats.length<=1)fail('教材が1つだけのときは、外せません。計画ごと削除してください');
   p.tasks=p.tasks.filter(function(t){return t.name!==dn||d.records[t.id]});p.input.materials=dmats.filter(function(m){return m.name!==dn});p.leftovers=(p.leftovers||[]).filter(function(l){return String(l.text).indexOf(dn)!==0});relayFuture(p,d,today,ctx,'d');msg='教材を外しました：'+dn;break;
  case 'add_task':if(!p)fail('計画が見つかりません');var dt=date(a.date);if(dt<today||dt>p.goal)fail('追加する日付を確認してください');var nm=text(a.name);if(!nm)fail('教材名を入力してください');
-  if(a.unit&&p.type!=='habit'){if(['ページ','問題の番号','単語の番号'].indexOf(a.unit)<0)fail('数え方を確認してください');var mats=p.input.materials=p.input.materials||[];if(mats.some(function(m){return m.name===nm}))fail('同じ名前の教材が、すでにあります。「取り組むことを直す」で、範囲を変えてください');if(mats.length>=10)fail('教材は10個までです');var f0=number(a.from,1,100000),e0=number(a.to,f0,100000),um=number(a.unitMinutes==null||a.unitMinutes===''?5:a.unitMinutes,1,60),sj=text(a.subject||'学習',30);mats.push({name:nm,subject:sj,from:f0,to:e0,unit:a.unit,minutes:um});var nt={id:ctx.id,date:dt,name:nm,subject:sj,from:f0,to:e0,unit:a.unit,text:'',minutes:0};nt.text=labelOf(nt,f0,e0);nt.minutes=taskMin(p,nt,f0,e0);p.tasks.push(nt);msg='取り組むことを追加';break}
+  if(a.unit&&p.type!=='habit'){if(['ページ','問題の番号','単語の番号'].indexOf(a.unit)<0)fail('数え方を確認してください');var mats=p.input.materials=p.input.materials||[];if(mats.some(function(m){return m.name===nm}))fail('同じ名前の教材が、すでにあります。「取り組むことを直す」で、範囲を変えてください');if(mats.length>=10)fail('教材は10個までです');var f0=number(a.from,1,100000),e0=number(a.to,f0,100000),um=number(a.unitMinutes==null||a.unitMinutes===''?5:a.unitMinutes,1,360),sj=text(a.subject||'学習',30);mats.push({name:nm,subject:sj,from:f0,to:e0,unit:a.unit,minutes:um});var nt={id:ctx.id,date:dt,name:nm,subject:sj,from:f0,to:e0,unit:a.unit,text:'',minutes:0};nt.text=labelOf(nt,f0,e0);nt.minutes=taskMin(p,nt,f0,e0);p.tasks.push(nt);msg='取り組むことを追加';break}
   p.tasks.push({id:ctx.id,date:dt,name:nm,subject:text(a.subject||'学習',30),text:text(a.text||nm,200),minutes:number(a.minutes,1,360),from:null,to:null,unit:''});msg='取り組むことを追加';break;
  case 'rest_today':
   if(!p||p.status!=='active')fail('進行中の計画だけ、休めます');var rtk=p.tasks.filter(function(t){return t.date===today&&!d.records[t.id]});if(!rtk.length)fail('今日は、休める取り組むことがありません');
