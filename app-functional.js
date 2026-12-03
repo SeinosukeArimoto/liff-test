@@ -4,7 +4,7 @@ const CONFIG={liffId:'2012504695-oSmM1JBO',api:'https://script.google.com/macros
 const VER=(document.currentScript&&document.currentScript.src.split('?v=')[1])||'',ensureUniv=()=>window.JukenUniv?Promise.resolve():new Promise(res=>{const sc=document.createElement('script');sc.src='masters-univ.js?v='+VER;sc.onload=res;sc.onerror=res;document.head.appendChild(sc)});
 const C=StudyCore,$=id=>document.getElementById(id),q=new URLSearchParams(location.search),family=q.get('demo')==='family',demo=q.get('demo')==='1'||family;
 const role=q.get('role')==='teacher'?'teacher':'student';
-const S={role,actor:null,students:[],studentId:null,page:role==='teacher'?'students':(['today','plan'].includes(q.get('page'))?q.get('page'):'today'),date:jstToday(),busy:false,error:'',wizard:null,planId:null,teacherSettings:C.empty().teacherSettings,savedAt:null,ready:false,pdf:null,pdfHandoffApplied:false};
+const S={role,actor:null,students:[],studentId:null,page:role==='teacher'?'students':(['today','plan','notices'].includes(q.get('page'))?q.get('page'):'today'),date:jstToday(),busy:false,error:'',wizard:null,planId:null,teacherSettings:C.empty().teacherSettings,savedAt:null,ready:false,pdf:null,pdfHandoffApplied:false};
 function jstToday(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function btn(label,action,cls='action',data={}){return '<button type="button" class="'+cls+'" data-action="'+action+'" '+Object.entries(data).map(([k,v])=>'data-'+k+'="'+esc(v)+'"').join(' ')+'>'+esc(label)+'</button>'}
