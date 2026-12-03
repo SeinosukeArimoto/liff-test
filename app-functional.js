@@ -189,7 +189,7 @@ const jukenFormHandlers={
  jreview:v=>{const devs={};Object.keys(v).forEach(k=>{if(k.startsWith('sdev|')&&v[k]!=='')devs[k.slice(5)]=Number(v[k])});return {type:'juken_review',planId:plan().id,devs,mockType:v.mockType}}
 };
 
-const TYPE_INFO={test:['定期テスト','テストの日までに範囲を終わらせる計画です。'],exam:['検定','検定の日までに勉強を進める計画です。'],juken:['大学受験','志望校から逆算して教材と期間を決める計画です。'],habit:['毎日のタスク','毎日、決まった量を続ける計画です。'],task:['課題・提出物','提出日が近い順に提出日までの取り組むことを作ります。']};
+const TYPE_INFO={test:['定期テスト','テストの日までに範囲を終わらせる計画です。'],mock:['模試','模試の日までに範囲を終わらせる計画です。'],exam:['検定','検定の日までに勉強を進める計画です。'],juken:['大学受験','志望校から逆算して教材と期間を決める計画です。'],habit:['毎日のタスク','毎日、決まった量を続ける計画です。'],task:['課題・提出物','提出日が近い順に提出日までの取り組むことを作ります。']};
 function kvr(k,v){return '<div class="kvr"><span>'+k+'</span><b>'+v+'</b></div>'}
 function mdw(date){const d=new Date(date+'T00:00:00Z');return (d.getUTCMonth()+1)+'月'+d.getUTCDate()+'日（'+'日月火水木金土'[d.getUTCDay()]+'）'}
 function posLabel(t,p){return C.isQty(t)?p+QW(t):t.unit==='ページ'?'p.'+p:t.unit==='問題の番号'?'No.'+p:t.unit==='単語の番号'?p+'番':p+'まで'}
@@ -355,7 +355,7 @@ function wizardView(){
  const days=['月','火','水','木','金','土','日'],opts=[[0,'休む'],[30,'30分'],[60,'1時間'],[90,'1時間半'],[120,'2時間'],[180,'3時間']];
  let body='';
  if(n===0)body=(prev?'<div class="notice">前回の計画：<b>'+esc(prev.title)+'</b>（'+pct(prev,doc())+'%）。続きから新しい計画を作れます。</div>':'')+'<div class="inputcard">'+Object.entries(C.TYPES).map(([k,label])=>'<label class="opt"><input type="radio" name="type" value="'+k+'" '+(a.type===k?'checked':'')+'><span><b>'+esc(TYPE_INFO[k]?TYPE_INFO[k][0]:label)+'</b><small>'+esc(TYPE_INFO[k]?TYPE_INFO[k][1]:'')+'</small></span></label>').join('')+'</div>';
- if(n===1)body=field('計画の名前','title',a.title,'text','required maxlength="120" placeholder="例：期末テスト"')+field('目標（なくてもOK）','target',a.target,'text','maxlength="200" placeholder="例：数学70点"');
+ if(n===1)body=field('計画の名前','title',a.title,'text','required maxlength="120" placeholder="'+(a.type==='mock'?'例：12月の模試':a.type==='exam'?'例：英検2級':'例：期末テスト')+'"')+field('目標（なくてもOK）','target',a.target,'text','maxlength="200" placeholder="例：数学70点"');
  if(n===2&&!a.start)a.start=S.date;
  if(n===2)body='<div class="inlinefields">'+(w.rebuildId&&a.start<S.date?'<label class="field">いつから<span class="ro">'+esc(mdw(a.start))+'</span><input type="hidden" name="start" value="'+esc(a.start)+'"></label>':field('いつから','start',a.start,'date','min="'+S.date+'" required'))+field('いつまで','goal',a.goal,'date','min="'+(w.rebuildId&&a.start<S.date?S.date:a.start)+'" required')+'</div>';
  if(n===3&&a.type==='juken')body=jukenStep(w);

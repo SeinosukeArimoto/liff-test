@@ -2,7 +2,7 @@
 'use strict';
 var E=typeof module!=='undefined'&&module.exports?require('../plan_pdf/src/engine.js'):root.PlanEngine;
 var JC=typeof module!=='undefined'&&module.exports?require('./juken-core.js'):root.JukenCore;
-var TYPES={test:'定期テスト',exam:'検定',juken:'大学受験（志望校から逆算）',habit:'毎日のタスク',task:'課題・タスク'};
+var TYPES={test:'定期テスト',mock:'模試',exam:'検定',juken:'大学受験（志望校から逆算）',habit:'毎日のタスク',task:'課題・タスク'};
 function fail(s){throw new Error(s)}
 function copy(x){return JSON.parse(JSON.stringify(x))}
 function text(x,max){return String(x==null?'':x).trim().slice(0,max||120)}
@@ -46,7 +46,7 @@ function normalize(input,today){
  
  a.reserveDay=['月','火','水','木','金','土','日'].indexOf(a.reserveDay)>=0?a.reserveDay:'';
  a.busyNote=text(a.busyNote,200);if(Array.isArray(a.busyDates)&&a.busyDates.length){var md=function(x){return Number(x.slice(5,7))+'/'+Number(x.slice(8,10))};a.busyDates=a.busyDates.filter(function(x){return x&&x.from}).map(function(x){var f=date(x.from),e=x.to?date(x.to):f;if(e<f)fail('勉強できない日の終わりは、始まり以降にしてください');if(days(f,e)>61)fail('勉強できない日は、1つにつき62日までにしてください');return {from:f,to:e}});a.busyNote=a.busyDates.map(function(x){return x.from===x.to?md(x.from):md(x.from)+'〜'+md(x.to)}).join('、')}
- a.end=(a.type==='test'||a.type==='exam'||a.type==='juken')?add(a.goal,-2):a.goal;
+ a.end=(a.type==='test'||a.type==='mock'||a.type==='exam'||a.type==='juken')?add(a.goal,-2):a.goal;
  if(days(a.start,a.end)<0)fail('終了日は、開始日の2日後以降にしてください（終了日の前日は、見直しだけの日です）');
  return a;
 }
