@@ -127,8 +127,14 @@ function jukenStep(w){
 function jukenOwnStep(w){
  const j=w.input.juken=w.input.juken||jukenDraft();if(!JC)return hint('受験逆算のデータを読み込めませんでした。画面を開き直してください。');
  const cat=JC.catalog?JC.catalog():{},mi=Object.keys(cat).filter(id=>jukenSubj(j,cat[id])).filter(id=>!j.owned.some(o=>o.id===id)).map(id=>({v:id,t:cat[id][0],s:cat[id][1],k:nz(cat[id][0])}));
- const ownRows=j.owned.map((o,i)=>'<div class="planrow"><span class="nm">'+esc(o.name)+'</span>'+btn('外す','removeOwn','secondary sm',{i})+'</div>').join('');
- return card('持っている教材','<p class="caption">勉強する科目の教材だけ入れてください</p>'+ownRows+combo('教材を追加（なくてもOK）','ownPick',mi,'','教材名を入力',true));
+ // 志望校のルートに出てくる教材を、科目ごとに一覧で出す。持っているものをタップして選ぶ（もう一度タップすると外れる）
+ const inRoute={},lvl=id=>{const m=cat[id],tp=m&&JC.tagParts?JC.tagParts(m[6]):null;return tp?tp.name:''};
+ const groups=(j.subjects||[]).map(sb=>{const rows=(JC.routeRows?JC.routeRows(undefined,j.band,sb):null)||[],seen={},list=rows.filter(r=>cat[r[4]]&&!seen[r[4]]&&(seen[r[4]]=1));list.forEach(r=>{inRoute[r[4]]=1});if(!list.length)return '';
+  const n=list.filter(r=>j.owned.some(o=>o.id===r[4])).length;
+  return '<details class="ownsub" open><summary>'+esc(sb)+(n?'<span class="cnt">'+n+'冊選択中</span>':'')+'</summary>'+list.map(r=>{const on=j.owned.some(o=>o.id===r[4]);return '<button type="button" class="ownpick'+(on?' on':'')+'" data-action="toggleOwn" data-id="'+esc(r[4])+'" aria-pressed="'+on+'"><span class="ot"><span class="nm">'+esc(cat[r[4]][0])+'</span><small>'+esc(String(r[3]).replace(/^\d+\.\s*/,''))+(lvl(r[4])?' ・ '+esc(lvl(r[4])):'')+'</small></span><span class="ck" aria-hidden="true">'+(on?'✓':'')+'</span></button>'}).join('')+'</details>'}).join('');
+ const extra=j.owned.map((o,i)=>({o,i})).filter(x=>!x.o.id||!inRoute[x.o.id]);
+ const extraRows=extra.map(x=>'<div class="planrow"><span class="nm">'+esc(x.o.name)+'</span>'+btn('外す','removeOwn','secondary sm',{i:x.i})+'</div>').join('');
+ return card('持っている教材','<p class="caption">勉強する科目の教材だけ入れてください</p>'+(groups?'<p class="caption">志望校のルートの教材です。持っているものをタップして選びます</p>'+groups:'')+(extraRows?'<h4 class="ownh">ほかに追加した教材</h4>'+extraRows:'')+combo('ルートにない教材を追加（なくてもOK）','ownPick',mi,'','教材名を入力',true));
 }
 // 持っている教材のうち、計画で使うもの（レベルが合うもの）だけ、次のページで「終わっている？」を聞く。当てはまるものがなければ、そのページは出ない
 function jukenSubj(j,m){const ss=j.subjects||[];return ss.find(x=>x===m[1])||ss.find(x=>x.startsWith(m[1]))||null}
@@ -405,7 +411,7 @@ $('phone').addEventListener('click',async e=>{const b=e.target.closest('[data-ac
  if(a==='addPBusy'){captureProf();S.prof.busyDates.push({from:'',to:''});return navigate(S.page==='wizard'?'wizard':'avail')}
  if(a==='removePBusy'){captureProf();S.prof.busyDates.splice(Number(b.dataset.i),1);return navigate(S.page==='wizard'?'wizard':'avail')}
  if(a==='activate'){if(!await ask('この計画を再開しますか？','記録のない取り組むことは停止した日数だけ後ろにずれます。','再開する'))return;return busy(async()=>{await mutate({type:'activate',planId:b.dataset.id});S.page=S.page==='stop'?'stop':'plan'})}
- if(a==='removeOwn'){captureWizard();S.wizard.input.juken.owned.splice(Number(b.dataset.i),1);return rerender()}
+ if(a==='toggleOwn'){captureWizard();const jj=S.wizard.input.juken,id=b.dataset.id,k=jj.owned.findIndex(o=>o.id===id);if(k>=0)jj.owned.splice(k,1);else if(jj.owned.length<30){const m=(JC.catalog?JC.catalog():{})[id];if(m)jj.owned.push({id,name:m[0]})}return rerender()}  if(a==='removeOwn'){captureWizard();S.wizard.input.juken.owned.splice(Number(b.dataset.i),1);return rerender()}
  if(a==='jaccept'){const sp0=(plan().juken.materials||[]).find(x=>x.subject===b.dataset.subject),it0=sp0&&sp0.items[Number(b.dataset.index)];if(it0&&it0.hold&&!await ask('確認が必要です',it0.hold.why+'\n本当にこの教材を計画に組み込みますか？','組み込む'))return}
  if(a==='jskip'||a==='jaccept'||a==='jreject'){const op={jskip:'skip',jaccept:'accept_hold',jreject:'reject_hold'}[a];return busy(async()=>{await mutate({type:'juken_adjust',planId:plan().id,ops:[{op,subject:b.dataset.subject,index:Number(b.dataset.index)}]});S.page='upper'})}
  if(a==='openTask'){S.openTask=S.openTask===b.dataset.id?null:b.dataset.id;S.taskId=S.openTask;S.partialOpen=false;S.extraOpen=false;S.carryMode=null;return render()}
