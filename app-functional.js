@@ -134,7 +134,7 @@ function jukenOwnStep(w){
   return '<details class="ownsub" open><summary>'+esc(sb)+(n?'<span class="cnt">'+n+'冊選択中</span>':'')+'</summary>'+list.map(r=>{const on=j.owned.some(o=>o.id===r[4]);return '<button type="button" class="ownpick'+(on?' on':'')+'" data-action="toggleOwn" data-id="'+esc(r[4])+'" aria-pressed="'+on+'"><span class="ot"><span class="nm">'+esc(cat[r[4]][0])+'</span><small>'+esc(String(r[3]).replace(/^\d+\.\s*/,''))+(lvl(r[4])?' ・ '+esc(lvl(r[4])):'')+'</small></span><span class="ck" aria-hidden="true">'+(on?'✓':'')+'</span></button>'}).join('')+'</details>'}).join('');
  const extra=j.owned.map((o,i)=>({o,i})).filter(x=>!x.o.id||!inRoute[x.o.id]);
  const extraRows=extra.map(x=>'<div class="planrow"><span class="nm">'+esc(x.o.name)+'</span>'+btn('外す','removeOwn','secondary sm',{i:x.i})+'</div>').join('');
- return card('持っている教材','<p class="caption">勉強する科目の教材だけ入れてください</p>'+(groups?'<p class="caption">志望校のルートの教材です。持っているものをタップして選びます</p>'+groups:'')+(extraRows?'<h4 class="ownh">ほかに追加した教材</h4>'+extraRows:'')+combo('ルートにない教材を追加（なくてもOK）','ownPick',mi,'','教材名を入力',true));
+ return card('持っている教材','<p class="caption">勉強する科目の教材だけ入れてください</p>'+(groups?'<p class="caption">志望校のルートの教材です。持っているものをタップして選びます</p>'+groups:'')+(extraRows?'<h4 class="ownh">ほかに追加した教材</h4>'+extraRows:''));
 }
 // 持っている教材のうち、計画で使うもの（レベルが合うもの）だけ、次のページで「終わっている？」を聞く。当てはまるものがなければ、そのページは出ない
 function jukenSubj(j,m){const ss=j.subjects||[];return ss.find(x=>x===m[1])||ss.find(x=>x.startsWith(m[1]))||null}
