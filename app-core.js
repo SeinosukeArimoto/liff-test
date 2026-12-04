@@ -425,7 +425,7 @@ function apply(doc,action,actor,ctx){
   var jx=!!(t.item&&p.juken&&p.juken.autoTasks);
   if(rmode==='extra'&&jx){if(p.tasks.some(function(x){return x.item===t.item&&x.jsubj===t.jsubj&&x.date>t.date&&d.records[x.id]&&d.records[x.id].mode!=='none'}))fail('この日より後に記録した取り組むことがあるため、多くやった分は記録できません');rmode='done'}
   else if(rmode==='extra'){rmode='done';var xe=end,xs=t.to+1;p.tasks=p.tasks.filter(function(x){return !(x.id!==t.id&&x.name===t.name&&editable(x)&&!d.records[x.id]&&x.from>=xs&&x.to<=xe)});p.tasks.forEach(function(x){if(x.id!==t.id&&x.name===t.name&&editable(x)&&!d.records[x.id]&&x.from<=xe&&x.to>xe){x.from=xe+1;x.text=labelOf(x,x.from,x.to);x.minutes=taskMin(p,x,x.from,x.to)}})}
- var prevRec=d.records[t.id];d.records[t.id]={mode:rmode,position:end,date:t.date,updatedAt:now};
+ var prevRec=d.records[t.id];d.records[t.id]={mode:rmode,position:end,date:t.date,updatedAt:now};if(prevRec&&prevRec.actualMin&&rmode!=='none'&&t.from!=null)d.records[t.id].actualMin=prevRec.actualMin;   // かかった時間は、記録を直しても残す
  if(jx&&((a.mode==='extra')||(prevRec&&prevRec.mode==='done'&&prevRec.position!=null&&prevRec.position>t.to))){syncUpper(p,d.records,today);regenAfterExtra(p,d.records,today)}
 
  if(prevRec&&prevRec.mode==='done'&&prevRec.position!=null&&t.to!=null&&prevRec.position>t.to&&!(end!=null&&end>=prevRec.position)&&p.type!=='habit'&&p.type!=='task'&&!p.juken)relayFuture(p,d,today,ctx,'x');/* 先にやった分を取り消したら、あとの取り組むことに戻す */msg=t.name+'の進み具合を記録';if(a.carry&&t.from==null&&a.mode!=='done'){var nd=add(today,1);if(nd>p.goal)fail('計画の終了日を過ぎるため、明日には回せません');p.tasks.push({id:ctx.id+'-c',date:nd,name:t.name,subject:t.subject,text:t.text+'（続き）',minutes:t.minutes,from:null,to:null,unit:''})}break;
@@ -436,7 +436,7 @@ function apply(doc,action,actor,ctx){
   var oldRv=function(x){return x.review&&x.name===rname&&x.rsrc===rsrc.date&&!d.records[x.id]};if(p.tasks.some(oldRv)){if(!a.replace)fail('この取り組むことの復習は、すでに入っています');p.tasks=p.tasks.filter(function(x){return !oldRv(x)})}   // 予約を変更：記録のない古い復習を、新しい予約に置き換える
   var rdates=reviewDates(p,today<p.start?add(p.start,-1):today);if(!rdates.length)fail('計画の終わりまでに復習の日が取れません');
   rdates.forEach(function(dt,i){p.tasks.push({id:ctx.id+'-r'+(i+1),date:dt,name:rname,subject:rsrc.subject,text:rtext,minutes:rmin,from:null,to:null,unit:'',review:i+1,rvn:rdates.length,rsrc:rsrc.date})});relayAll();msg='復習を入れました（'+rdates.length+'回）';break}
- case 'study_time':if(actor.role==='teacher')fail('学習時間は生徒が記録します');date(a.date);if(a.date>today)fail('未来の学習時間は記録できません');d.records['time:'+a.date]={minutes:number(a.minutes,0,1440),updatedAt:now};msg='勉強時間を記録';break;
+ case 'study_time':if(actor.role==='teacher')fail('学習時間は生徒が記録します');date(a.date);if(a.date>today)fail('未来の学習時間は記録できません');var tmr={minutes:number(a.minutes,0,1440),updatedAt:now};d.records['time:'+a.date]=tmr;msg='勉強時間を記録';break;
  case 'edit_task':var t=task();if(d.records[t.id])fail('記録済みの取り組むことは変更できません');t.date=date(a.date);if(t.date<today||t.date>p.goal)fail('移動先は今日から計画終了日までにしてください');
   if(editable(t)){var size=a.to!=null?number(a.to,t.from,100000)-t.from+1:t.to-t.from+1,rf=reflow(p,d.records,today,t.name,{id:t.id,size:size});msg=t.name+'の日割りを変更'+(rf.grown?'（最後の取り組むことが'+rf.grown+'増えました）':'')}
   else if(t.item){msg=t.name+'の日割りを変更'}
@@ -458,6 +458,10 @@ function apply(doc,action,actor,ctx){
   var en=text(a.name),emats=p.input.materials||[],em=emats.find(function(m){return m.name===en});if(!em)fail('その教材は、この計画にありません');
   var ef=number(a.from,1,100000),et=number(a.to,1,100000),emin=number(a.minutes==null||a.minutes===''?em.minutes:a.minutes,1,360);if(et<ef)fail('終わりの番号は始めの番号以上にしてください');
   em.from=ef;em.to=et;em.minutes=emin;relayFuture(p,d,today,ctx,'e');msg='教材の範囲を修正：'+en;break;
+ case 'set_actual_min':{if(actor.role==='teacher')fail('かかった時間は生徒が入れます');var at=task(),ar=d.records[at.id];if(!ar||ar.mode==='none')fail('記録のある取り組むことに入れてください');if(at.from==null||at.review)fail('この取り組むことには入れられません');ar.actualMin=number(a.minutes,1,720);ar.updatedAt=now;msg='かかった時間を記録';break}
+ case 'set_unit_min':
+  if(actor.role==='teacher')fail('1ページの時間は生徒が直します');if(!p)fail('計画が見つかりません');if(p.status!=='active'||p.type==='habit'||p.type==='task'||p.juken)fail('この計画では、1ページの時間を直せません');
+  var un=text(a.name),umat=(p.input.materials||[]).find(function(m){return m.name===un});if(!umat)fail('その教材は、この計画にありません');umat.minutes=number(a.minutes,1,360);p.unitAdj=p.unitAdj||{};p.unitAdj[un]=today;relayFuture(p,d,today,ctx,'u');msg='1ページの時間を直しました：'+un;break;
  case 'drop_material':
   if(!p)fail('計画が見つかりません');if(p.type==='habit'||p.type==='task'||p.juken)fail('この計画では、教材を外せません');
   var dn=text(a.name),dmats=p.input.materials||[];if(!dmats.some(function(m){return m.name===dn}))fail('その教材は、この計画にありません');if(dmats.length<=1)fail('教材が1つだけのときは、外せません。計画ごと削除してください');
@@ -534,6 +538,15 @@ var retained=p.tasks.filter(function(t){return t.date<today||d.records[t.id]||t.
 // 計画がいま、どの段階か（画面の案内に使う）：before＝始まる前／during＝取り組み中／after＝終わった／paused＝一時停止
 function stateOf(p,today){if(!p)return null;var end=p.end||p.goal;if(p.status==='paused')return {phase:'paused'};if(p.status==='finished')return {phase:'after',daysAgo:Math.max(0,days(end,today))};if(today<p.start)return {phase:'before',daysTo:days(today,p.start)};if(today>end&&(p.goal<today))return {phase:'after',daysAgo:days(p.goal,today)};return {phase:'during',daysLeft:Math.max(0,days(today,p.goal))}}
 // 講師の一覧に出す、生徒ごとのまとめ（数字は、達成率と同じ方式：時間（量）で数える）
+// 実際の1ページあたりの時間：「かかった時間」÷「できた量」。直近5回の記録で見て、3日分以上あり、計画の時間（画面に出ている1ページの時間）と3割以上ちがうときだけ、提案する。提案を受けた日より前の記録は使わない
+function unitHints(doc,p,today){
+ if(!p||p.status!=='active'||p.type==='habit'||p.type==='task'||p.juken)return [];
+ var acc={};
+ p.tasks.forEach(function(t){var r=doc.records[t.id];if(!r||!(r.actualMin>0)||r.mode==='none'||t.from==null||t.date>today)return;if(p.unitAdj&&p.unitAdj[t.name]&&t.date<=p.unitAdj[t.name])return;var g=doneRange(t,r);if(!g||g[1]<g[0])return;(acc[t.name]=acc[t.name]||[]).push({date:t.date,min:r.actualMin,units:(g[1]-g[0]+1)/sizeOf(t)})});
+ var out=[];Object.keys(acc).forEach(function(nm){var m=matOf(p,nm);if(!m)return;var l=acc[nm].sort(function(x,y){return x.date<y.date?-1:x.date>y.date?1:0}).slice(-5),days={},mi=0,un=0;l.forEach(function(e){days[e.date]=1;mi+=e.min;un+=e.units});if(Object.keys(days).length<3||un<=0)return;
+  var eff=Math.ceil(m.minutes*1.5),actual=Math.max(1,Math.round(mi/un)),nm2=Math.max(1,Math.round(actual/1.5));if(nm2>360||actual<=eff||(actual-eff)/eff<0.3)return;   // 計画より時間がかかる教材だけ提案する（足りなくなるのは遅いとき）
+  out.push({name:nm,unit:m.unit,planned:eff,actual:actual,newMin:nm2,days:Object.keys(days).length})});   // 計画は、入れた時間の1.5倍で組む（見積もりのくせを見込む）ので、直す値は actual÷1.5
+ return out}
 function studentSummary(doc,today){var p=active(doc),g=p?progressOf(doc,p,today):null,last=null;Object.keys(doc.records||{}).forEach(function(k){var r=doc.records[k];if(r&&r.updatedAt&&(!last||r.updatedAt>last))last=r.updatedAt});
  return {hasPlan:!!p,title:p?p.title:'',state:stateOf(p,today),thisWeek:g?g.achievement.thisWeek:null,lastWeek:g?g.achievement.lastWeek:null,missedCount:g?g.missedCount:0,needsReplan:!!(g&&g.needsReplan),fits:g?g.fits:true,streak:g?g.streak:0,lastRecord:last?last.slice(0,10):null,idleDays:p?Math.max(0,days(last?last.slice(0,10):p.start,today)):null,checkedThisWeek:doc.checkedWeek===week(today),reviewDue:reviewDue(doc,today)}}
 // 月1回の見直しの時期か（受験逆算の計画で、今月まだ見直していない）
@@ -544,5 +557,5 @@ function shiftPaused(p,d,today){if(!p.pausedAt)return;var delta=Math.max(0,days(
 function futureWeeks(p,today){if(!p||!p.juken||!p.juken.autoTasks||!p.tasksUntil)return [];var end=p.end||p.goal;if(p.tasksUntil>=end)return [];var ts=tasksFromRoute(p.input,'fw',p.juken.materials,today<p.start?p.start:today,'fw',end),map={};ts.forEach(function(t){if(t.date<=p.tasksUntil)return;var wk=week(t.date),o=map[wk]=map[wk]||{week:wk,total:0,subjects:{}};o.total+=t.minutes;o.subjects[t.jsubj]=(o.subjects[t.jsubj]||0)+t.minutes});return Object.keys(map).sort().map(function(k){return map[k]})}
 function extendWindow(p,records,today){(p.juken.materials||[]).forEach(function(sp){if(sp.missing)return;sp.items.forEach(function(it){if(it.tracked&&it.total)it.doneUnits=itemActual(p,records,it,sp.subject)})});regenTasks(p,records,today,'w'+today,true)}
 function resume(doc,today){var d=copy(doc),p=active(d);activePlans(d).forEach(function(q){if(q.juken&&q.juken.autoTasks&&q.tasksUntil&&q.tasksUntil<(q.end||q.goal)&&q.tasksUntil<add(today,7)&&today>=q.start)extendWindow(q,d.records,today)});if(!p||p.goal>=today)return d;var q=d.plans.find(function(q){return q.status==='paused'&&q.resumeAfter&&q.resumeAfter<=today});if(q){p.status='finished';shiftPaused(q,d,today);q.status='active';q.resumeAfter=null;d.activeId=q.id;d.history.unshift({id:'resume-'+today,at:today,by:'システム',text:'計画「'+q.title+'」を自動再開'})}return d}
-var api={isQty:isQty,qtyOf:qtyOf,teacherSettingsOf:teacherSettingsOf,studyMinutes:studyMinutes,fraction:fraction,activePlans:activePlans,defaultProfile:defaultProfile,futureWeeks:futureWeeks,estimate:taskMin,stateOf:stateOf,studentSummary:studentSummary,reviewDue:reviewDue,TYPES:TYPES,empty:empty,build:build,apply:apply,resume:resume,progress:progress,progressOf:progressOf,printHtml:printHtml,active:active,add:add,week:week,validateSettings:validateSettings,copy:copy};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudyCore=api;
+var api={unitHints:unitHints,isQty:isQty,qtyOf:qtyOf,teacherSettingsOf:teacherSettingsOf,studyMinutes:studyMinutes,fraction:fraction,activePlans:activePlans,defaultProfile:defaultProfile,futureWeeks:futureWeeks,estimate:taskMin,stateOf:stateOf,studentSummary:studentSummary,reviewDue:reviewDue,TYPES:TYPES,empty:empty,build:build,apply:apply,resume:resume,progress:progress,progressOf:progressOf,printHtml:printHtml,active:active,add:add,week:week,validateSettings:validateSettings,copy:copy};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudyCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
