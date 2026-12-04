@@ -91,6 +91,9 @@ function tasksFromRoute(a,id,plans,fromDate,tag,until){
  return out;
 }
 // 教材ごとの、実際に進んだ量（できた＝全部、途中まで＝位置まで）
+// 復習の日：エビングハウスの忘却曲線にならい、登録した日の1・3・7・14・30日後。勉強できる日に合わせ（休む日・予備日・予定のある日は、次の勉強できる日へ）、計画の終わりまでの分だけ
+var REVIEW_GAPS=[1,3,7,14,30];
+function reviewDates(p,from){var lim=p.end||p.goal,out=[];if(add(from,1)>lim)return out;var days=bdays(add(from,1),lim,rowOf(p.input)).days.filter(function(x){return x.kind==='study'}).map(function(x){return x.date});REVIEW_GAPS.forEach(function(k){var lo=add(from,k),prev=out.length?add(out[out.length-1],1):lo;if(prev>lo)lo=prev;var dt=days.filter(function(x){return x>=lo})[0];if(dt)out.push(dt)});return out}
 function juTotal(p,t){var n=0;if(t.item&&p.juken)(p.juken.materials||[]).forEach(function(sp){if(sp.subject===t.jsubj)(sp.items||[]).forEach(function(it){if(it.id===t.item&&it.total)n=Math.max(n,it.total)})});return n}
 function itemActual(p,records,it,subj){var done=0;p.tasks.forEach(function(t){if(t.item===it.id&&t.jsubj===subj&&t.from!=null){var r=records[t.id];if(!r)return;if(r.mode==='done')done+=Math.max(t.to,r.position!=null&&r.position>t.to?r.position:0)-t.from+1;else if(r.mode==='partial'&&r.position!=null)done+=Math.max(0,Math.min(r.position,t.to)-t.from+1)}});return done}
 function lastRecord(p,records,it,subj){var last=null;p.tasks.forEach(function(t){if(t.item===it.id&&t.jsubj===subj&&records[t.id]&&records[t.id].mode!=='none'&&(!last||t.date>last))last=t.date});return last}
@@ -196,7 +199,9 @@ function doneRange(t,rec){
  return rec.position!=null&&rec.position>=t.from?[t.from,Math.min(rec.position,t.to)]:null;
 }
 function subtract(list,lo,hi){var out=[];list.forEach(function(r){if(hi<r[0]||lo>r[1]){out.push(r);return}if(lo>r[0])out.push([r[0],lo-1]);if(hi<r[1])out.push([hi+1,r[1]])});return out}
-function replan(p,records,today,id){
+function ownReviewUse(p,records,from,date){var m=0;p.tasks.forEach(function(t){if(t.review&&t.date===date&&t.date>=from&&!(records[t.id]&&records[t.id].mode==='none'))m+=(t.minutes||0)});return m}   // 同じ計画の、これからの復習の時間（ほかの取り組むことは、その残りに並べる）
+function withOwnReviews(p,records,from,fn){var old=OTHER;OTHER=function(date){return (old?old(date):0)+ownReviewUse(p,records,from,date)};try{return fn()}finally{OTHER=old}}
+function replan(p,records,today,id,reserved){
  var a=p.input,end=p.end||p.goal,rec=function(t){return records[t.id]};
  var startDay=p.tasks.some(function(t){return t.date===today&&rec(t)})?add(today,1):today;if(startDay<p.start)startDay=p.start;
  if(days(startDay,end)<0)fail('終了日までに、組み直せる日が残っていません');
@@ -210,8 +215,8 @@ function replan(p,records,today,id){
   mine.forEach(function(t){var r=doneRange(t,records[t.id]);if(r)left=subtract(left,r[0],r[1])});
   left.forEach(function(r){queue.push(Object.assign({},m,{start:r[0],end:r[1],units:Math.ceil((r[1]-r[0]+1)/m.size)}))});
  });
- p.tasks.forEach(function(t){if(t.date<startDay&&!rec(t)&&names[t.name])t.rescheduled=today});   // 過去の未記録は「組み直し済み」の印（遅れとして数え続けない）
- var built=bdays(startDay,end,row),leftovers=(a.type==='task'?function(dd,q){return fillDue(dd,q,dueMap(a))}:fillPar)(built.days,queue),made=[];
+ p.tasks.forEach(function(t){if(t.date<startDay&&!rec(t)&&(names[t.name]||t.review))t.rescheduled=today});   // 過去の未記録は「組み直し済み」の印（遅れとして数え続けない）
+ var built=reserved?bdays(startDay,end,row):withOwnReviews(p,records,startDay,function(){return bdays(startDay,end,row)}),leftovers=(a.type==='task'?function(dd,q){return fillDue(dd,q,dueMap(a))}:fillPar)(built.days,queue),made=[];
  built.days.forEach(function(d){d.items.forEach(function(t){made.push({id:p.id+'-r'+today+'-'+made.length,date:d.date,name:t.name,subject:t.subject,text:t.text,from:t.from,to:t.to,unit:t.unit,minutes:t.min})})});
  return {tasks:kept.concat(made).sort(function(x,y){return x.date<y.date?-1:x.date>y.date?1:0}),leftovers:leftovers,moved:made.length,startDay:startDay};
 }
@@ -345,7 +350,7 @@ function isQty(t){return t.from==null&&(t.qty!=null||t.unit==='分')}
 function qtyOf(t){return t.qty!=null?t.qty:t.minutes}
 function relayHabit(q,d,today,ctx,tag){
  var inp2=withProfile(d,copy(q.input));inp2.start=today<q.start?q.start:today;inp2.goal=q.goal;var a2=normalize(inp2,today);a2.end=q.end||q.goal;var row2=rowOf(a2);
- q.tasks=q.tasks.filter(function(t){return t.date<today||d.records[t.id]});
+ q.tasks=q.tasks.filter(function(t){return t.date<today||d.records[t.id]||t.review});
  var bt=bdays(a2.start,a2.end,row2,true),n=0;
  bt.days.forEach(function(dy){if(q.tasks.some(function(t){return t.date===dy.date}))return;habitDay(q.input.habit.tasks,dy.cap,dy.kind).forEach(function(it){q.tasks.push({id:ctx.id+'-'+tag+'-'+(n++),date:dy.date,name:it.name,subject:it.subject,text:it.text,from:null,to:null,unit:it.unit,minutes:it.min,qty:it.qty})})});
  q.tasks.sort(function(x,y){return x.date<y.date?-1:x.date>y.date?1:0})
@@ -357,7 +362,7 @@ function apply(doc,action,actor,ctx){
  // 計画を足した・消した・止めた・勉強できる時間を変えたとき：進行中のすべての計画の、今日以降の記録のない取り組むことを、今の時間で計算し直す
  // 毎日のタスクが先（作った順）。そのあと、ほかの計画は、1日の残りの時間を、「1日に必要な量」（残りの量÷残りの日数）の割合で分ける。分けた時間に入りきらない分は、ほかの計画が使い残した時間に入れる。やった分と、過去の未記録は、そのまま
  function mkOtherOrd(q,habitOnly,doneIds){return function(date){var m=0;d.plans.forEach(function(r){if(r.status!=='active'||r.id===q.id||(habitOnly&&r.type!=='habit'))return;r.tasks.forEach(function(t){if(t.date===date&&(t.date<today||d.records[t.id]||doneIds[r.id]))m+=(t.minutes||0)})});return m}}
- function fixedUse(q,date){var m=0;d.plans.forEach(function(r){if(r.status!=='active'||r.id===q.id)return;r.tasks.forEach(function(t){if(t.date===date&&(r.type==='habit'||t.date<today||d.records[t.id]))m+=(t.minutes||0)})});return m}
+ function fixedUse(q,date){var m=0;d.plans.forEach(function(r){if(r.status!=='active'||r.id===q.id)return;r.tasks.forEach(function(t){if(t.date===date&&(r.type==='habit'||t.date<today||d.records[t.id]))m+=(t.minutes||0)})});q.tasks.forEach(function(t){if(t.date===date&&t.review&&!(d.records[t.id]&&d.records[t.id].mode==='none'))m+=(t.minutes||0)});return m}      // 復習の時間は、先に取っておく（ほかの取り組むことが、残りの時間に並び直る）
  function remainMin(q){var m=0;if(q.juken&&q.juken.materials){q.juken.materials.forEach(function(sp){if(sp.missing)return;sp.items.forEach(function(it){if(it.finished||!it.total)return;m+=Math.max(0,it.total-(it.doneUnits||0))*(it.minPerUnit||5)})});return m}q.tasks.forEach(function(t){if(t.date>=today&&!d.records[t.id])m+=(t.minutes||0)});(q.leftovers||[]).forEach(function(l){m+=(l.min||0)});return m}
  function rawCaps(q,from,to){var inp2=withProfile(d,copy(q.input));inp2.start=from;inp2.goal=q.goal;var a2=normalize(inp2,today),map={};E._internal.buildDays(from,to,rowOf(a2)).days.forEach(function(dy){map[dy.date]=dy.kind==='study'?dy.cap:0});return map}
  function relayAll(){
@@ -367,7 +372,7 @@ function apply(doc,action,actor,ctx){
    try{
     if(q.type==='habit')relayHabit(q,d,today,ctx,tag+k);
     else if(q.juken){if(q.juken.autoTasks){syncUpper(q,d.records,today);refreshUpper(q,{changes:[],warnings:[]},tag+k)}}
-    else if(q.type==='task'){var rr=replan(q,d.records,today,ctx.id);q.tasks=rr.tasks;q.leftovers=rr.leftovers}
+    else if(q.type==='task'){var rr=replan(q,d.records,today,ctx.id,true);q.tasks=rr.tasks;q.leftovers=rr.leftovers}
     else relayFuture(q,d,today,ctx,tag+k)
    }catch(e){/* 並べ直せる日が残っていない計画は、そのまま */}};
   hab.forEach(function(q,k){OTHER=mkOtherOrd(q,false,done);OTHERH=mkOtherOrd(q,true,done);run(q,k,'q');done[q.id]=true});
@@ -378,7 +383,7 @@ function apply(doc,action,actor,ctx){
    OTHER=function(date){var hf=fixedUse(q,date),rc=raw[q.id],s=span[q.id];if(!rc||rc[date]==null||date<s[0]||date>s[1])return hf;var tot=0;oth.forEach(function(r){var sr=span[r.id];if(date>=sr[0]&&date<=sr[1])tot+=W[r.id]});var free=Math.max(0,rc[date]-hf);return hf+free*(1-(tot>0?W[q.id]/tot:1))};
    run(q,k,'p')});
   // 分けた時間に入りきらなかった計画は、ほかの計画が使い残した時間に入れる
-  oth.forEach(function(q,k){if(q.juken||!(q.leftovers&&q.leftovers.length))return;OTHER=function(date){var m=0;d.plans.forEach(function(r){if(r.status==='active'&&r.id!==q.id)r.tasks.forEach(function(t){if(t.date===date)m+=(t.minutes||0)})});return m};OTHERH=mkOtherOrd(q,true,done);run(q,k,'s')});
+  oth.forEach(function(q,k){if(q.juken||!(q.leftovers&&q.leftovers.length))return;OTHER=function(date){var m=0;d.plans.forEach(function(r){if(r.status==='active'&&r.id!==q.id)r.tasks.forEach(function(t){if(t.date===date)m+=(t.minutes||0)})});return m+ownReviewUse(q,d.records,today,date)};OTHERH=mkOtherOrd(q,true,done);run(q,k,'s')});
   OTHER=mkOther(p?p.id:null,false);OTHERH=mkOther(p?p.id:null,true)}
  // 受験の計画の教材の期間を、今の時間・偏差値・終わった教材で、計算し直す（月1回の見直しと、勉強できる時間を変えたときに使う）。終わった教材・講師が直した教材・手で足した教材は、そのまま
  function refreshUpper(p,rv,tag){var jr=p.juken,devNow=jr.gap?jr.gap.current:(jr.mock?JC.correct0(jr.mock.type,jr.mock.score):null);
@@ -426,6 +431,11 @@ function apply(doc,action,actor,ctx){
  if(prevRec&&prevRec.mode==='done'&&prevRec.position!=null&&t.to!=null&&prevRec.position>t.to&&!(end!=null&&end>=prevRec.position)&&p.type!=='habit'&&p.type!=='task'&&!p.juken)relayFuture(p,d,today,ctx,'x');/* 先にやった分を取り消したら、あとの取り組むことに戻す */msg=t.name+'の進み具合を記録';if(a.carry&&t.from==null&&a.mode!=='done'){var nd=add(today,1);if(nd>p.goal)fail('計画の終了日を過ぎるため、明日には回せません');p.tasks.push({id:ctx.id+'-c',date:nd,name:t.name,subject:t.subject,text:t.text+'（続き）',minutes:t.minutes,from:null,to:null,unit:''})}break;
  case 'add_score':{if(actor.role==='teacher')fail('成績は生徒の画面から記録してください');var sk=a.kind==='mock'?'mock':a.kind==='test'?'test':fail('種類を選んでください'),sd=date(a.date);if(sd>today)fail('未来の日の成績は記録できません');var ss=text(a.subject,20);if(!ss)fail('科目を選んでください');var row={id:ctx.id,kind:sk,date:sd,subject:ss,title:text(a.title,40),at:now};if(sk==='test'){row.score=dec(a.score,0,1000,'点数は0〜1000で入力してください');if(row.score==null)fail('点数を入力してください');row.avg=dec(a.avg,0,1000,'平均点は0〜1000で入力してください');row.rank=a.rank===''||a.rank==null?null:number(a.rank,1,5000)}else{row.dev=dec(a.dev,20,85,'偏差値は20〜85で入力してください');if(row.dev==null)fail('偏差値を入力してください');row.judge=['','A','B','C','D','E'].indexOf(a.judge||'')>=0?(a.judge||''):fail('判定を確認してください')}d.scores=(d.scores||[]).concat([row]).sort(function(x,y){return x.date<y.date?-1:x.date>y.date?1:(x.at<y.at?-1:1)}).slice(-300);msg='成績を記録';break}
  case 'delete_score':{if(actor.role==='teacher')fail('成績は生徒の画面から操作してください');var before=(d.scores||[]).length;d.scores=(d.scores||[]).filter(function(x){return x.id!==a.scoreId});if(d.scores.length===before)fail('成績が見つかりません');msg='成績を削除';break}
+ case 'add_review':{if(actor.role==='teacher')fail('復習は生徒が登録します');if(!p)fail('計画が見つかりません');if(p.status!=='active')fail('進行中の計画だけ復習を入れられます');if(p.type==='habit')fail('毎日のタスクの計画には復習を入れられません');var rsrc=p.tasks.find(function(x){return x.id===a.taskId});if(!rsrc)fail('取り組むことが見つかりません');if(rsrc.review)fail('復習には復習を入れられません');
+  if(a.text!=null&&!text(a.text,200))fail('復習したい番号やページを入力してください');var rtext=text(a.text,200)||rsrc.text;if(!rtext)fail('復習する内容を入力してください');var rname='復習：'+rsrc.name,rmin=a.minutes==null||a.minutes===''?Math.max(5,Math.min(30,Math.ceil((rsrc.minutes||15)/3))):number(a.minutes,1,120);
+  var oldRv=function(x){return x.review&&x.name===rname&&x.rsrc===rsrc.date&&!d.records[x.id]};if(p.tasks.some(oldRv)){if(!a.replace)fail('この取り組むことの復習は、すでに入っています');p.tasks=p.tasks.filter(function(x){return !oldRv(x)})}   // 予約を変更：記録のない古い復習を、新しい予約に置き換える
+  var rdates=reviewDates(p,today<p.start?add(p.start,-1):today);if(!rdates.length)fail('計画の終わりまでに復習の日が取れません');
+  rdates.forEach(function(dt,i){p.tasks.push({id:ctx.id+'-r'+(i+1),date:dt,name:rname,subject:rsrc.subject,text:rtext,minutes:rmin,from:null,to:null,unit:'',review:i+1,rvn:rdates.length,rsrc:rsrc.date})});relayAll();msg='復習を入れました（'+rdates.length+'回）';break}
  case 'study_time':if(actor.role==='teacher')fail('学習時間は生徒が記録します');date(a.date);if(a.date>today)fail('未来の学習時間は記録できません');d.records['time:'+a.date]={minutes:number(a.minutes,0,1440),updatedAt:now};msg='勉強時間を記録';break;
  case 'edit_task':var t=task();if(d.records[t.id])fail('記録済みの取り組むことは変更できません');t.date=date(a.date);if(t.date<today||t.date>p.goal)fail('移動先は今日から計画終了日までにしてください');
   if(editable(t)){var size=a.to!=null?number(a.to,t.from,100000)-t.from+1:t.to-t.from+1,rf=reflow(p,d.records,today,t.name,{id:t.id,size:size});msg=t.name+'の日割りを変更'+(rf.grown?'（最後の取り組むことが'+rf.grown+'増えました）':'')}
@@ -462,13 +472,13 @@ function apply(doc,action,actor,ctx){
   p.input.busyDates=(p.input.busyDates||[]).concat([{from:today,to:''}]);if(p.type==='task'){var rrp=replan(p,d.records,today,ctx.id);p.tasks=rrp.tasks;p.leftovers=rrp.leftovers;p.replannedAt=today}else relayFuture(p,d,today,ctx,'z');msg='今日は休む（今日取り組むことを、あとの日に回した）';break;
  case 'move_day':if(!p)fail('計画が見つかりません');var dest=date(a.date);if(dest<=today||dest>p.goal)fail('移動先は明日以降、計画終了日までにしてください');var moving=p.tasks.filter(function(t){return t.date===today&&!d.records[t.id]});if(!moving.length)fail('今日から移せる取り組むことがありません');moving.forEach(function(t){t.date=dest});msg='今日の未記録の取り組むことを'+dest+'へ移動';break;
  case 'rebuild':if(!p)fail('計画が見つかりません');var input=withProfile(d,a.input);input.start=(a.input&&a.input.start&&a.input.start>today)?a.input.start:today;   // 開始日を先にしたら、その日から。それ以外は、今日から
-var retained=p.tasks.filter(function(t){return t.date<today||d.records[t.id]});
-  if(p.juken){var jn=build(input,today,ctx.id);retained.forEach(function(t){if(!d.records[t.id]&&t.date<today)t.rescheduled=today});jn.juken.reviews=p.juken.reviews||[];jn.juken.lastReview=p.juken.lastReview||null;var keepRoad=p.roadmapEdited?p.roadmap:null;
+var retained=p.tasks.filter(function(t){return t.date<today||d.records[t.id]||t.review});
+  if(p.juken){var jn=withOwnReviews(p,d.records,input.start,function(){return build(input,today,ctx.id)});retained.forEach(function(t){if(!d.records[t.id]&&t.date<today)t.rescheduled=today});jn.juken.reviews=p.juken.reviews||[];jn.juken.lastReview=p.juken.lastReview||null;var keepRoad=p.roadmapEdited?p.roadmap:null;
    p.input=jn.input;p.juken=jn.juken;p.roadmap=keepRoad||jn.roadmap;p.title=jn.title;p.target=jn.target;p.goal=jn.goal;p.end=jn.end;p.warnings=jn.warnings;
-   if(p.juken.autoTasks){syncUpper(p,d.records,today);p.leftovers=[];regenTasks(p,d.records,today,'b'+today)}else{p.tasks=p.tasks.filter(function(t){return t.date<today||d.records[t.id]}).concat(jn.tasks);p.leftovers=jn.leftovers}
+   if(p.juken.autoTasks){syncUpper(p,d.records,today);p.leftovers=[];regenTasks(p,d.records,today,'b'+today)}else{p.tasks=p.tasks.filter(function(t){return t.date<today||d.records[t.id]||t.review}).concat(jn.tasks);p.leftovers=jn.leftovers}
    msg='条件を変更して取り組むことを再作成（受験逆算）';break}
   if(retained.length){if(p.juken)fail('受験逆算の計画は、「組み直す」を使ってください');if(p.type!=='habit'){input.materials=remainingMaterials(p,d.records,p.type==='task');if(!input.materials.length)fail('すべての範囲が終わっています');if(p.type==='task')input.homeworks=(p.input.homeworks||[]).map(function(h){var rm=input.materials.find(function(m){return m.name===h.name});return rm?Object.assign({},h,{from:rm.from,amount:rm.to-rm.from+1}):null}).filter(Boolean)}}
-  var n=build(input,today,ctx.id);retained.forEach(function(t){if(!d.records[t.id]&&t.date<today)t.rescheduled=today});
+  var n=withOwnReviews(p,d.records,input.start,function(){return build(input,today,ctx.id)});retained.forEach(function(t){if(!d.records[t.id]&&t.date<today)t.rescheduled=today});
   p.input=n.input;p.tasks=retained.concat(n.tasks);p.goal=n.goal;p.title=n.title;p.target=n.target;p.leftovers=n.leftovers;if(p.type==='habit')relayAll();msg='条件を変更して取り組むことを再作成';break;
  case 'replan':if(!p||p.status!=='active')fail('進行中の計画だけ、組み直せます');if(p.type==='habit')fail('毎日のタスクの計画は、組み直しません');if(p.juken&&p.juken.autoTasks){syncUpper(p,d.records,today);regenTasks(p,d.records,today,'r'+today);msg='上段の教材の進みを反映して、日ごとの計画を組み直し';break}
   var rp=replan(p,d.records,today,ctx.id);p.tasks=rp.tasks;p.leftovers=rp.leftovers;p.replannedAt=today;msg='遅れを組み直し（'+rp.startDay+'から'+rp.moved+'件）';break;
