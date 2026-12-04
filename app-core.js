@@ -91,7 +91,8 @@ function tasksFromRoute(a,id,plans,fromDate,tag,until){
  return out;
 }
 // 教材ごとの、実際に進んだ量（できた＝全部、途中まで＝位置まで）
-function itemActual(p,records,it,subj){var done=0;p.tasks.forEach(function(t){if(t.item===it.id&&t.jsubj===subj&&t.from!=null){var r=records[t.id];if(!r)return;if(r.mode==='done')done+=t.to-t.from+1;else if(r.mode==='partial'&&r.position!=null)done+=Math.max(0,Math.min(r.position,t.to)-t.from+1)}});return done}
+function juTotal(p,t){var n=0;if(t.item&&p.juken)(p.juken.materials||[]).forEach(function(sp){if(sp.subject===t.jsubj)(sp.items||[]).forEach(function(it){if(it.id===t.item&&it.total)n=Math.max(n,it.total)})});return n}
+function itemActual(p,records,it,subj){var done=0;p.tasks.forEach(function(t){if(t.item===it.id&&t.jsubj===subj&&t.from!=null){var r=records[t.id];if(!r)return;if(r.mode==='done')done+=Math.max(t.to,r.position!=null&&r.position>t.to?r.position:0)-t.from+1;else if(r.mode==='partial'&&r.position!=null)done+=Math.max(0,Math.min(r.position,t.to)-t.from+1)}});return done}
 function lastRecord(p,records,it,subj){var last=null;p.tasks.forEach(function(t){if(t.item===it.id&&t.jsubj===subj&&records[t.id]&&records[t.id].mode!=='none'&&(!last||t.date>last))last=t.date});return last}
 // 日ごとの実績を、上段に反映する：終わった教材（実績の合計≧総学習量）は固定。遅れている教材は、残りの量で、今日から並べ直す（後ろの教材が、ずれる）。早く終わると、次が早まる
 function syncUpper(p,records,today){
@@ -103,6 +104,8 @@ function syncUpper(p,records,today){
   JC.relayoutFrom(sp,today,p.juken.examYm)});
 }
 // 上段を直したあと：今日以降で、記録のない日ごとの取り組むことを作り直す。過去の未記録には「組み直し済み」の印
+// 多くやった記録のあとの組み直し：明日から作り直す。今日以前の、まだ記録のない取り組むことは、そのまま残るので、その分は「済み」として数え、同じ範囲を二重に並べない
+function regenAfterExtra(p,records,today){var tmp=[];(p.juken.materials||[]).forEach(function(sp){if(sp.missing)return;sp.items.forEach(function(it){if(it.finished||!it.total)return;var mx=0;p.tasks.forEach(function(x){if(x.item===it.id&&x.jsubj===sp.subject&&x.date<=today&&x.to!=null&&!records[x.id])mx=Math.max(mx,x.to)});if(mx>(it.doneUnits||0)){tmp.push([it,it.doneUnits]);it.doneUnits=mx}})});regenTasks(p,records,add(today,1),'x'+today,true);tmp.forEach(function(r){r[0].doneUnits=r[1]})}
 function regenTasks(p,records,today,tag,keepMiss){
  if(!keepMiss)p.tasks.forEach(function(t){if(t.item!==undefined&&t.date<today&&!records[t.id]&&!t.rescheduled)t.rescheduled=today});
  var keep=p.tasks.filter(function(t){return t.item===undefined||t.date<today||records[t.id]}),fresh=tasksFromRoute(p.input,p.id,p.juken.materials,today<p.start?p.start:today,tag);
@@ -409,13 +412,17 @@ function apply(doc,action,actor,ctx){
  case 'report':var t=task();if(actor.role==='teacher')fail('記録は生徒の画面から行ってください');if(t.date>today)fail('未来の日の実績は記録できません');if(['done','partial','extra','none'].indexOf(a.mode)<0)fail('記録の種類を確認してください');
   // 途中まで：予定の範囲の中の位置（最後まで入れたら、全部できた）。予定より多く：予定の最後より先の位置（先にやった分を、あとの取り組むことから消す）
   var hab=isQty(t);   // 毎日のタスク：番号ではなく、量で記録する
-  var matEnd=t.to==null?null:Math.max(t.to,((p.input.materials||[]).find(function(m){return m.name===t.name})||{to:t.to}).to);
+  var matEnd=t.to==null?null:Math.max(t.to,((p.input.materials||[]).find(function(m){return m.name===t.name})||{to:t.to}).to,juTotal(p,t));
   if(a.mode==='extra'&&!hab&&(t.to==null||matEnd<=t.to))fail('この取り組むことには、予定より多くは記録できません');
   var end=a.mode==='partial'&&hab?number(a.position,1,qtyOf(t)):a.mode==='extra'&&hab?number(a.position,qtyOf(t)+1,100000):a.mode==='partial'?(a.position==null&&t.from==null?null:number(a.position,t.from==null?0:t.from,t.to==null?180:t.to)):a.mode==='extra'?number(a.position,t.to+1,matEnd):null;var rmode=a.mode;
   if(rmode==='partial'&&(hab?end>=qtyOf(t):t.to!=null&&end!=null&&end>=t.to)){rmode='done';end=null}
   if(rmode==='extra'&&hab)rmode='done';
-  if(rmode==='extra'){rmode='done';var xe=end,xs=t.to+1;p.tasks=p.tasks.filter(function(x){return !(x.id!==t.id&&x.name===t.name&&editable(x)&&!d.records[x.id]&&x.from>=xs&&x.to<=xe)});p.tasks.forEach(function(x){if(x.id!==t.id&&x.name===t.name&&editable(x)&&!d.records[x.id]&&x.from<=xe&&x.to>xe){x.from=xe+1;x.text=labelOf(x,x.from,x.to);x.minutes=taskMin(p,x,x.from,x.to)}})}
+  var jx=!!(t.item&&p.juken&&p.juken.autoTasks);
+  if(rmode==='extra'&&jx){if(p.tasks.some(function(x){return x.item===t.item&&x.jsubj===t.jsubj&&x.date>t.date&&d.records[x.id]&&d.records[x.id].mode!=='none'}))fail('この日より後に記録した取り組むことがあるため、多くやった分は記録できません');rmode='done'}
+  else if(rmode==='extra'){rmode='done';var xe=end,xs=t.to+1;p.tasks=p.tasks.filter(function(x){return !(x.id!==t.id&&x.name===t.name&&editable(x)&&!d.records[x.id]&&x.from>=xs&&x.to<=xe)});p.tasks.forEach(function(x){if(x.id!==t.id&&x.name===t.name&&editable(x)&&!d.records[x.id]&&x.from<=xe&&x.to>xe){x.from=xe+1;x.text=labelOf(x,x.from,x.to);x.minutes=taskMin(p,x,x.from,x.to)}})}
  var prevRec=d.records[t.id];d.records[t.id]={mode:rmode,position:end,date:t.date,updatedAt:now};
+ if(jx&&((a.mode==='extra')||(prevRec&&prevRec.mode==='done'&&prevRec.position!=null&&prevRec.position>t.to))){syncUpper(p,d.records,today);regenAfterExtra(p,d.records,today)}
+
  if(prevRec&&prevRec.mode==='done'&&prevRec.position!=null&&t.to!=null&&prevRec.position>t.to&&!(end!=null&&end>=prevRec.position)&&p.type!=='habit'&&p.type!=='task'&&!p.juken)relayFuture(p,d,today,ctx,'x');/* 先にやった分を取り消したら、あとの取り組むことに戻す */msg=t.name+'の進み具合を記録';if(a.carry&&t.from==null&&a.mode!=='done'){var nd=add(today,1);if(nd>p.goal)fail('計画の終了日を過ぎるため、明日には回せません');p.tasks.push({id:ctx.id+'-c',date:nd,name:t.name,subject:t.subject,text:t.text+'（続き）',minutes:t.minutes,from:null,to:null,unit:''})}break;
  case 'add_score':{if(actor.role==='teacher')fail('成績は生徒の画面から記録してください');var sk=a.kind==='mock'?'mock':a.kind==='test'?'test':fail('種類を選んでください'),sd=date(a.date);if(sd>today)fail('未来の日の成績は記録できません');var ss=text(a.subject,20);if(!ss)fail('科目を選んでください');var row={id:ctx.id,kind:sk,date:sd,subject:ss,title:text(a.title,40),at:now};if(sk==='test'){row.score=dec(a.score,0,1000,'点数は0〜1000で入力してください');if(row.score==null)fail('点数を入力してください');row.avg=dec(a.avg,0,1000,'平均点は0〜1000で入力してください');row.rank=a.rank===''||a.rank==null?null:number(a.rank,1,5000)}else{row.dev=dec(a.dev,20,85,'偏差値は20〜85で入力してください');if(row.dev==null)fail('偏差値を入力してください');row.judge=['','A','B','C','D','E'].indexOf(a.judge||'')>=0?(a.judge||''):fail('判定を確認してください')}d.scores=(d.scores||[]).concat([row]).sort(function(x,y){return x.date<y.date?-1:x.date>y.date?1:(x.at<y.at?-1:1)}).slice(-300);msg='成績を記録';break}
  case 'delete_score':{if(actor.role==='teacher')fail('成績は生徒の画面から操作してください');var before=(d.scores||[]).length;d.scores=(d.scores||[]).filter(function(x){return x.id!==a.scoreId});if(d.scores.length===before)fail('成績が見つかりません');msg='成績を削除';break}
