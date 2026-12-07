@@ -133,7 +133,7 @@
     if (!hit) return null; hit.used = true; return hit;
   }
   function pickOwned(list, rp) {      // 同じ種類の手持ちから、同じレベル→近い上のレベル→下のレベル、の順に選ぶ
-    var c = list.filter(function (o) { return !o.used && o.tp && o.tp.cat === rp.cat; });
+    var c = list.filter(function (o) { return !o.used && !o.reserved && o.tp && o.tp.cat === rp.cat; });
     var eq = c.filter(function (o) { return o.tp.lvl === rp.lvl; }), up = c.filter(function (o) { return o.tp.lvl > rp.lvl; }).sort(function (a, b) { return a.tp.lvl - b.tp.lvl; }), low = c.filter(function (o) { return o.tp.lvl < rp.lvl; });
     return eq[0] || up[0] || low[0] || null;
   }
@@ -166,13 +166,23 @@
   function materialPlan(o) {
     var d = routeData(o.data), out = [], own = resolveOwned(d, o.owned), done = resolveDone(d, o.doneMats), devs = o.devs || {}, fin = o.finished || {}, target = o.target == null || o.target === '' ? null : Number(o.target), need = target == null ? null : fitLevel(target), work = [];
     (o.subjects || []).forEach(function (subject) {
-      var rows = routeRows(d, o.band, subject);
-      if (!rows) { work.push({ subject: subject, missing: true, dev: null, gap: 0, skipped: [], items: [] }); return; }
+      var rows = routeRows(d, o.band, subject), syn = false, noFilter = false;
+      if (!rows) {      // ルートがない科目：持っている教材（その科目のもの）だけで、フェーズの順に並べる。持っている教材がなければ、ルートなし
+        var ow = own.filter(function (c) { return c.mat && (c.mat[1] === subject || subject.indexOf(c.mat[1]) === 0); }).sort(function (a, b) { return String(a.mat[2]).localeCompare(String(b.mat[2]), 'ja') || ((a.tp ? a.tp.lvl : 9) - (b.tp ? b.tp.lvl : 9)) || String(a.mat[0]).localeCompare(String(b.mat[0]), 'ja'); });
+        if (!ow.length) { work.push({ subject: subject, missing: true, dev: null, gap: 0, skipped: [], items: [] }); return; }
+        rows = ow.map(function (c, i) { c.used = true; return [o.band, subject, i + 1, c.mat[2], c.id]; }); syn = true;
+        var dv0 = devs[subject] != null && devs[subject] !== '' ? Number(devs[subject]) : (o.dev != null ? Number(o.dev) : null), fit0 = dv0 == null ? null : fitLevel(dv0);
+        var okRows = rows.filter(function (r) { var m0 = d.materials[r[4]], t0 = tagParts(m0[6]), p0 = /^5\./.test(r[3]); if (!t0 || p0) return true; if (need != null && t0.lvl > need) return false; if (fit0 != null && !isBasicCat(t0.cat) && t0.lvl <= fit0 - 2) return false; return true; });
+        if (!okRows.length) noFilter = true;      // 全部が外れてしまうときは、外さない
+      }
       var dev = devs[subject] != null && devs[subject] !== '' ? Number(devs[subject]) : (o.dev != null ? Number(o.dev) : null), fit = dev == null ? null : fitLevel(dev), fmap = fin[subject] || {}, skipped = [], items = [];
+      rows.forEach(function (r) { own.forEach(function (c) { if (c.id && c.id === r[4]) c.reserved = true; }); });      // ルートの教材そのものを持っているときは、その枠に使う（別の枠に取られない）
       rows.forEach(function (r) {
         var m = d.materials[r[4]], pn = Number((/^(\d)\./.exec(r[3]) || [0, 0])[1]), item = { id: r[4], name: m[0], phase: r[3], total: m[3], unit: m[4], pace: m[5], slot: r[2] }, rp = tagParts(m[6]), post = /^5\./.test(r[3]), lvl = rp ? rp.lvl : (post ? 9 : 2), usedOwn = false;
         // 手持ち教材の置き換え
-        if (rp) {
+        var ex0 = syn ? null : own.filter(function (c) { return !c.used && c.id && c.id === r[4]; })[0];
+        if (ex0) { ex0.used = true; usedOwn = true; item.ownExact = true; }
+        else if (rp && !syn) {
           var cand = pickOwned(own, rp);
           if (cand) {
             if (cand.tp.lvl <= rp.lvl) {
@@ -185,6 +195,7 @@
             }
           }
         }
+        if (syn) item.fromOwn = true;
         var dn = null, chk = fmap[r[4]] || fmap[item.id]; if (!chk) { dn = takeDone(done, r[4], item.id, rp); chk = dn && dn.check; }
         item.lvl = lvl; item.post = post; item.cat = rp ? rp.cat : ''; item.minPerUnit = STANDARD_WEEKLY_MIN / item.pace;
         if (chk === 'part' && !(dn && dn.pos >= 1)) chk = null;
@@ -193,13 +204,30 @@
           if (chk === 'part') { item.baseDone = dn.pos; item.doneUnits = dn.pos; }
           else if (chk === 'weak' || chk === 'half') { item.review = true; item.selfCheck = chk; }
           else { item.finished = true; item.preDone = true; item.doneUnits = item.total; item.minutes = 0; items.push(item); return; }
-        } else if (!usedOwn) {
+        } else if (!usedOwn && !noFilter) {
           if (need != null && !post && lvl > need) { skipped.push({ id: item.id, name: item.name, reason: '目標の偏差値に対して、上のレベルのため、入れません' }); return; }
           if (fit != null && !post && !isBasicCat(rp && rp.cat) && lvl <= fit - 2) { skipped.push({ id: item.id, name: item.name, reason: 'いまの偏差値には、やさしいため、飛ばすことをおすすめします', suggest: true }); return; }
         }
         item.minutes = Math.round((item.total - (item.baseDone || 0)) / item.pace * STANDARD_WEEKLY_MIN);
         items.push(item);
       });
+      // ルートにない種類の手持ち教材のうち、いまの偏差値に合うもの（扱えるレベルの前後1つ）は、フェーズの順の位置に足す。同じ種類が複数あるときは、扱えるレベルに近いものを1冊。上のレベルは、偏差値が上がってから。目標より上のレベルは足さない。終えた教材は、終了にする
+      if (!syn && fit != null) own.slice().sort(function (a, b) { return (a.tp && b.tp) ? (Math.abs(a.tp.lvl - fit) - Math.abs(b.tp.lvl - fit)) || (b.tp.lvl - a.tp.lvl) : 0; }).forEach(function (c) {
+        if (c.used || !c.mat || !c.tp || !(c.mat[1] === subject || subject.indexOf(c.mat[1]) === 0) || !(c.mat[3] > 0) || !(c.mat[5] > 0)) return;
+        if (c.tp.lvl > fit + 1 || c.tp.lvl < fit - 1 || (need != null && c.tp.lvl > need) || items.some(function (i) { return i.cat === c.tp.cat && !i.finished; })) return;
+        var ph = String(c.mat[2] || ''), pn2 = Number((/^(\d)\./.exec(ph) || [0, 0])[1]), at = 0;
+        items.forEach(function (i, k) { var pi = Number((/^(\d)\./.exec(i.phase) || [0, 0])[1]); if (pi <= pn2) at = k + 1; });
+        var ex = { id: c.id, name: c.mat[0], phase: ph, total: c.mat[3], unit: c.mat[4], pace: c.mat[5], slot: 1000 + pn2 * 100 + (parseInt(String(c.id).replace(/\D/g, '').slice(-2), 10) || 0), extraOwn: true, lvl: c.tp.lvl, post: /^5\./.test(ph), cat: c.tp.cat, minPerUnit: STANDARD_WEEKLY_MIN / c.mat[5] };      // slot は、フェーズの番号と教材の番号で決める（隣の教材が変わっても、変わらない）
+        var dn2 = takeDone(done, c.id, c.id, c.tp), chk2 = dn2 && dn2.check;
+        if (chk2 === 'part' && !(dn2.pos >= 1)) chk2 = null;
+        if (chk2 === 'part' && dn2.pos >= ex.total) chk2 = 'ok';
+        if (chk2 === 'part') { ex.baseDone = dn2.pos; ex.doneUnits = dn2.pos; }
+        else if (chk2 === 'weak' || chk2 === 'half') { ex.review = true; ex.selfCheck = chk2; }
+        else if (chk2) { ex.finished = true; ex.preDone = true; ex.doneUnits = ex.total; }
+        ex.minutes = ex.finished ? 0 : Math.round((ex.total - (ex.baseDone || 0)) / ex.pace * STANDARD_WEEKLY_MIN);
+        items.splice(at, 0, ex); c.used = true;
+      });
+      if (items.some(function (i) { return i.extraOwn; })) { var pk = function (it) { return [Number((/^(\d)\./.exec(it.phase || '') || [0, 0])[1]), it.slot]; }; items.sort(function (x, y) { var p = pk(x), q = pk(y); return p[0] - q[0] || p[1] - q[1]; }); }      // 月次の見直しと同じ並び（フェーズ→slot）にそろえる
       work.push({ subject: subject, dev: dev, gap: dev == null || target == null ? 0 : Math.max(0, target - dev), skipped: skipped, items: items });
     });
     var live = function (i) { return !i.finished && i.minutes > 0; }, sumMin = function (w) { return w.items.reduce(function (a, i) { return a + (live(i) ? i.minutes : 0); }, 0); };
@@ -209,7 +237,7 @@
       var cur = required0;
       while (cur > capacity) {
         var worst = null;
-        work.forEach(function (w) { w.items.forEach(function (i) { if (!live(i) || i.post || isBasicCat(i.cat) || i.replaced) return; if (!worst || i.lvl > worst.i.lvl || (i.lvl === worst.i.lvl && w.gap < worst.w.gap)) worst = { i: i, w: w }; }); });
+        work.forEach(function (w) { w.items.forEach(function (i) { if (!live(i) || i.post || isBasicCat(i.cat) || i.replaced || i.extraOwn || i.fromOwn || i.ownExact) return; if (!worst || i.lvl > worst.i.lvl || (i.lvl === worst.i.lvl && w.gap < worst.w.gap)) worst = { i: i, w: w }; }); });
         if (!worst) break;
         worst.w.items.splice(worst.w.items.indexOf(worst.i), 1); worst.w.skipped.push({ id: worst.i.id, name: worst.i.name, reason: '時間が足りないため、見送り', trim: true }); trimmed.push({ subject: worst.w.subject, name: worst.i.name, minutes: worst.i.minutes }); cur -= worst.i.minutes;
       }
@@ -239,11 +267,34 @@
     var ratio = capacity ? required0 / capacity : null;
     out.load = { required0: required0, required: required, capacity: capacity, ratio: ratio == null ? null : Math.round(ratio * 100) / 100, mode: ratio == null ? '' : ratio > 1 ? '足りない' : ratio > 0.9 ? 'ぎりぎり' : ratio > 0.7 ? 'ふつう' : 'ゆったり', needWeeklyMin: capacity ? Math.ceil(required0 / weeksTotal) : null, trimmed: trimmed };
     // おすすめの教材：これから使う教材のうち、手持ちではないもの（計画には、勝手に買う前提で入れない。一覧で出す）
-    out.recommend = out.filter(function (sp) { return !sp.missing; }).map(function (sp) { return { subject: sp.subject, names: sp.items.filter(function (i) { return !i.finished && !i.replaced && !i.post; }).map(function (i) { return i.name; }) }; }).filter(function (x) { return x.names.length; });
+    out.recommend = out.filter(function (sp) { return !sp.missing; }).map(function (sp) { return { subject: sp.subject, names: sp.items.filter(function (i) { return !i.finished && !i.replaced && !i.extraOwn && !i.fromOwn && !i.ownExact && !i.post; }).map(function (i) { return i.name; }) }; }).filter(function (x) { return x.names.length; });
     // 手持ち教材の扱いの一覧：置き換えた／保留／使わない（理由つき）。マスタにない教材は、講師が確認
     var owned = own.map(function (o) {
-      var rep = null; out.forEach(function (p) { (p.items || []).forEach(function (i) { if (i.replaced && i.id === o.id) rep = { subject: p.subject, replaced: i.replaced.fromName }; if (i.hold && i.hold.ownId === o.id) rep = { subject: p.subject, hold: i.name, why: i.hold.why, kind: i.hold.kind }; }); });
-      return { id: o.id, name: o.name, status: rep ? (rep.hold ? (rep.kind === 'lower' ? '警告' : '保留') : '置き換え') : (o.mat ? (o.tp ? '使わない' : 'レベル不明') : 'マスタにない'), note: rep ? (rep.hold ? rep.why : rep.subject + '：「' + rep.replaced + '」の代わりに使う') : (!o.mat ? '教材マスタにないため、レベルが分かりません。講師が確認してください' : !o.tp ? 'レベルが分からないため、使いません' : own.some(function (x) { return x !== o && x.used && x.tp && x.tp.cat === o.tp.cat; }) ? 'すでに、同じ種類の別の手持ち教材を使うため、使いません' : 'ルートの教材と同じ種類で、同じか上のレベルのものがないため、ルートの教材を優先します') };
+      var rep = null, skp = null, sd = null;
+      out.forEach(function (p) {
+        (p.items || []).forEach(function (i) {
+          if (i.replaced && i.id === o.id) rep = { subject: p.subject, replaced: i.replaced.fromName };
+          if (i.hold && i.hold.ownId === o.id) rep = { subject: p.subject, hold: i.name, why: i.hold.why, kind: i.hold.kind };
+          if ((i.extraOwn || i.fromOwn || i.ownExact) && i.id === o.id) rep = { subject: p.subject, extra: i.extraOwn ? 1 : i.ownExact ? 3 : 2 };
+        });
+        (p.skipped || []).forEach(function (k) { if (k.id && k.id === o.id) skp = k; });
+        if (o.mat && (o.mat[1] === p.subject || String(p.subject).indexOf(o.mat[1]) === 0)) sd = p;
+      });
+      var status, note;
+      if (rep) {
+        status = rep.extra ? (rep.extra === 3 ? '使う' : '追加') : rep.hold ? (rep.kind === 'lower' ? '警告' : '保留') : '置き換え';
+        note = rep.extra ? (rep.extra === 1 ? rep.subject + '：いまの偏差値に合うため、ルートに足して使う' : rep.extra === 3 ? rep.subject + '：ルートの教材として使う' : rep.subject + '：ルートがないため、持っている教材で組む') : rep.hold ? rep.why : rep.subject + '：「' + rep.replaced + '」の代わりに使う';
+      } else if (!o.mat) { status = 'マスタにない'; note = '教材マスタにないため、レベルが分かりません。講師が確認してください'; }
+      else if (!o.tp) { status = 'レベル不明'; note = 'レベルが分からないため、使いません'; }
+      else {
+        status = '使わない';
+        note = skp ? skp.reason
+          : (sd && sd.dev == null) ? '偏差値が分からないため、使うか判断できません'
+          : own.some(function (x) { return x !== o && x.used && x.tp && x.tp.cat === o.tp.cat; }) ? 'すでに、同じ種類の別の手持ち教材を使うため、使いません'
+          : out.some(function (p) { return (p.items || []).some(function (i) { return i.cat === o.tp.cat; }); }) ? 'ルートの教材と同じ種類で、同じか上のレベルのものがないため、ルートの教材を優先します'
+          : 'いまの偏差値に合うレベルではないため、使いません（上のレベルは、偏差値が上がってから）';
+      }
+      return { id: o.id, name: o.name, status: status, note: note };
     });
     out.owned = owned; return out;
   }
