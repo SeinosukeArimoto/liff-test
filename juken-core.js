@@ -105,6 +105,16 @@
     var pick = function (seg) { var rows = d.routes.filter(function (r) { return r[0] === seg && r[1] === subject; }); rows.sort(function (a, b) { return a[2] - b[2]; }); return rows.length ? rows : null; };
     return pick('帯' + band) || pick('全帯') || pick('全帯(共テ)');
   }
+  // その帯にルートがない科目：近い帯のルートで埋める（距離が同じなら、易しい側＝帯の数字が大きい側）。使った帯も返す
+  function nearRoute(d, band, subject) {
+    if (api.noNear) return null;      // テスト用：近い帯で埋めない
+    d = routeData(d); var best = null;
+    Object.keys(BANDS).forEach(function (k) {
+      var n = Number(k), rows = d.routes.filter(function (r) { return r[0] === '帯' + n && r[1] === subject; }); if (!rows.length) return;
+      var dist = Math.abs(n - Number(band)); if (!best || dist < best.dist || (dist === best.dist && n > best.band)) best = { dist: dist, band: n, rows: rows.sort(function (a, b) { return a[2] - b[2]; }) };
+    });
+    return best;
+  }
   function addDays(s, n) { var t = Date.parse(s + 'T00:00:00Z') + n * 86400000; return new Date(t).toISOString().slice(0, 10); }
   function dateDiff(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
 
@@ -166,7 +176,8 @@
   function materialPlan(o) {
     var d = routeData(o.data), out = [], own = resolveOwned(d, o.owned), done = resolveDone(d, o.doneMats), devs = o.devs || {}, fin = o.finished || {}, target = o.target == null || o.target === '' ? null : Number(o.target), need = target == null ? null : fitLevel(target), work = [];
     (o.subjects || []).forEach(function (subject) {
-      var rows = routeRows(d, o.band, subject), syn = false, noFilter = false;
+      var rows = routeRows(d, o.band, subject), syn = false, noFilter = false, nearBand = null;
+      if (!rows) { var nr = nearRoute(d, o.band, subject); if (nr) { rows = nr.rows; nearBand = nr.band; } }
       if (!rows) {      // ルートがない科目：持っている教材（その科目のもの）だけで、フェーズの順に並べる。持っている教材がなければ、ルートなし
         var ow = own.filter(function (c) { return c.mat && (c.mat[1] === subject || subject.indexOf(c.mat[1]) === 0); }).sort(function (a, b) { return String(a.mat[2]).localeCompare(String(b.mat[2]), 'ja') || ((a.tp ? a.tp.lvl : 9) - (b.tp ? b.tp.lvl : 9)) || String(a.mat[0]).localeCompare(String(b.mat[0]), 'ja'); });
         if (!ow.length) { work.push({ subject: subject, missing: true, dev: null, gap: 0, skipped: [], items: [] }); return; }
@@ -228,7 +239,7 @@
         items.splice(at, 0, ex); c.used = true;
       });
       if (items.some(function (i) { return i.extraOwn; })) { var pk = function (it) { return [Number((/^(\d)\./.exec(it.phase || '') || [0, 0])[1]), it.slot]; }; items.sort(function (x, y) { var p = pk(x), q = pk(y); return p[0] - q[0] || p[1] - q[1]; }); }      // 月次の見直しと同じ並び（フェーズ→slot）にそろえる
-      work.push({ subject: subject, dev: dev, gap: dev == null || target == null ? 0 : Math.max(0, target - dev), skipped: skipped, items: items });
+      work.push({ subject: subject, nearBand: nearBand, dev: dev, gap: dev == null || target == null ? 0 : Math.max(0, target - dev), skipped: skipped, items: items });
     });
     var live = function (i) { return !i.finished && i.minutes > 0; }, sumMin = function (w) { return w.items.reduce(function (a, i) { return a + (live(i) ? i.minutes : 0); }, 0); };
     var required0 = work.reduce(function (a, w) { return a + sumMin(w); }, 0), capacity = o.capacity != null ? Number(o.capacity) : null, trimmed = [];
@@ -262,7 +273,7 @@
       if (w.missing) { out.push({ subject: w.subject, missing: true, note: 'この帯の、この科目のルートが、ルートマスタにありません' }); return; }
       var minStart = KYOTSU_ONLY.indexOf(w.subject) >= 0 && o.examYm ? ((+o.examYm.slice(0, 4) - 1) + '-09-01') : null, st0 = minStart && o.start < minStart ? minStart : o.start;
       var lay = layout(w.items, st0, o.examYm);
-      out.push({ minStart: minStart, subject: w.subject, dev: w.dev, skipped: w.skipped, items: w.items, minutes: sumMin(w), totalWeeks: lay.totalWeeks, finish: lay.finish, fits: lay.fits, shortDays: lay.shortDays, slackWeeks: lay.slackWeeks });
+      out.push({ minStart: minStart, subject: w.subject, nearBand: w.nearBand, dev: w.dev, skipped: w.skipped, items: w.items, minutes: sumMin(w), totalWeeks: lay.totalWeeks, finish: lay.finish, fits: lay.fits, shortDays: lay.shortDays, slackWeeks: lay.slackWeeks });
     });
     var ratio = capacity ? required0 / capacity : null;
     out.load = { required0: required0, required: required, capacity: capacity, ratio: ratio == null ? null : Math.round(ratio * 100) / 100, mode: ratio == null ? '' : ratio > 1 ? '足りない' : ratio > 0.9 ? 'ぎりぎり' : ratio > 0.7 ? 'ふつう' : 'ゆったり', needWeeklyMin: capacity ? Math.ceil(required0 / weeksTotal) : null, trimmed: trimmed };
