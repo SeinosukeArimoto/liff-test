@@ -128,8 +128,8 @@ function jukenStep(w){
 function jukenOwnStep(w){
  const j=w.input.juken=w.input.juken||jukenDraft();if(!JC)return hint('受験逆算のデータを読み込めませんでした。画面を開き直してください。');
  const cat=JC.catalog?JC.catalog():{},on=ownOn(j);
- const choose='<div class="choices">'+btn('おすすめの教材で作る','setUseOwn','secondary'+(on?'':' on'),{v:'0'})+btn('持っている教材で作る','setUseOwn','secondary'+(on?' on':''),{v:'1'})+'</div>';
- if(!on)return choose;
+ const open=j.ownOpen===true||(j.ownOpen==null&&j.owned.length>0),choose='<div class="choices">'+btn('持っている教材を入れる','toggleOwnOpen','secondary'+(open?' on':''))+'</div>';
+ if(!open)return choose;
  // おすすめ（ルート）の教材を、科目ごとに一覧で出す。持っているものをタップして選ぶ（もう一度タップすると外れる）
  const inRoute={},lvl=id=>{const m=cat[id],tp=m&&JC.tagParts?JC.tagParts(m[6]):null;return tp?tp.name:''};
  const groups=(j.subjects||[]).map(sb=>{const rows=(JC.routeRows?JC.routeRows(undefined,j.band,sb):null)||[],seen={},list=rows.filter(r=>cat[r[4]]&&!seen[r[4]]&&(seen[r[4]]=1));list.forEach(r=>{inRoute[r[4]]=1});if(!list.length)return '';
@@ -139,7 +139,7 @@ function jukenOwnStep(w){
  const sugg=Object.keys(cat).filter(id=>jukenSubj(j,cat[id])&&!inRoute[id]).map(id=>'<option value="'+esc(cat[id][0])+'"></option>').join('');
  const extra=j.owned.map((o,i)=>({o,i})).filter(x=>!x.o.id||!inRoute[x.o.id]);
  const extraRows=extra.map(x=>'<div class="planrow"><span class="nm">'+esc(x.o.name)+'</span>'+btn('外す','removeOwn','secondary sm',{i:x.i})+'</div>').join('');
- return choose+(groups?card('おすすめの教材（持っているものを選ぶ）',groups):'')+card('ほかの教材を入力','<p class="caption">勉強する科目の教材だけ入れてください</p><label class="field">教材名<input name="ownText" type="text" list="ownlist" maxlength="60" autocomplete="off"></label><datalist id="ownlist">'+sugg+'</datalist>'+btn('追加','addOwnText','secondary')+(extraRows?'<h4 class="ownh">追加した教材</h4>'+extraRows:''));
+ return '<section class="card ownwrap">'+choose+(groups?card('持っている教材を選ぶ',groups):'')+card('ほかの教材を入力','<p class="caption">勉強する科目の教材だけ入れてください</p><label class="field">教材名<input name="ownText" type="text" list="ownlist" maxlength="60" autocomplete="off"></label><datalist id="ownlist">'+sugg+'</datalist>'+btn('追加','addOwnText','secondary')+(extraRows?'<h4 class="ownh">追加した教材</h4>'+extraRows:''))+(j.owned.length?card('どちらで作る？','<div class="choices">'+btn('おすすめの教材で作る','setUseOwn','secondary'+(on?'':' on'),{v:'0'})+btn('持っている教材に置き換えて作る','setUseOwn','secondary'+(on?' on':''),{v:'1'})+'</div>'+(on?'<p class="caption">持っている教材で置き換えられるところだけ置き換えます 足りない分はおすすめの教材で作ります</p>':'<p class="caption">おすすめの教材だけで作ります</p>')):'')+'</section>';
 }
 // 持っている教材のうち、計画で使うもの（レベルが合うもの）だけ、次のページで「終わっている？」を聞く。当てはまるものがなければ、そのページは出ない
 function jukenSubj(j,m){const ss=j.subjects||[];return ss.find(x=>x===m[1])||ss.find(x=>x.startsWith(m[1]))||null}
@@ -147,7 +147,7 @@ function jukenSubj(j,m){const ss=j.subjects||[];return ss.find(x=>x===m[1])||ss.
 function jukenRecommend(j,id){const cat=JC.catalog?JC.catalog():{},m=cat[id];if(!m)return null;const tp=JC.tagParts(m[6]);if(!tp||tp.lvl>=4)return null;const sb=jukenSubj(j,m),dv=sb?(j.subjectDevs||{})[sb]:null;if(dv==null)return null;const d=JC.correct(j.mockType||'河合',dv),need=JC.MINDEV[tp.lvl+1];return d<need?{dev:Math.round(d*10)/10,need,next:['入門','基礎','標準','応用','難関'][tp.lvl+1]}:null}
 function jukenInitMats(j){if(!j.matState){j.matState={};j.matPos={};j.redo=j.redo||{};(j.doneMats||[]).forEach(d=>{if(d.check==='part'){j.matState[d.id]='part';j.matPos[d.id]=d.pos}else{j.matState[d.id]='done';j.redo[d.id]=d.check==='half'}})}j.matPos=j.matPos||{}}
 // 終わった教材の、もう一周：すすめられたものを、チェックして、もう一周する。チェックを外すと、その教材は使わず、別の教材（ルートの教材）にする
-function ownOn(j){return j.useOwn===true||(j.useOwn==null&&(j.owned||[]).length>0)}   // 「持っている教材で作る」を選んでいるか（選んでいなければ、手持ちは、計画に使わない）
+function ownOn(j){return j.useOwn===true&&(j.owned||[]).length>0}   // 「持っている教材で作る」を選んでいるか（選んでいなければ、手持ちは、計画に使わない）
 function jukenMerged(j){jukenInitMats(j);const cat=JC.catalog?JC.catalog():{},owned=(ownOn(j)?j.owned||[]:[]).slice(),done=[];Object.keys(j.matState).forEach(id=>{const v=j.matState[id];if(!v||!owned.some(o=>o.id===id)||!cat[id])return;if(v==='part'){const p=Math.floor(Number(j.matPos[id]));if(p>=1)done.push({id,name:cat[id][0],check:'part',pos:Math.min(p,cat[id][3])});return}if(v!=='done')return;const rc=jukenRecommend(j,id);if(rc&&(j.redo||{})[id]===false){const k=owned.findIndex(o=>o.id===id);if(k>=0)owned.splice(k,1);return}done.push({id,name:cat[id][0],check:rc?'half':'ok'})});return {owned,doneMats:done}}
 function jukenUsable(j){if(!ownOn(j))return [];if(!j.band||!(j.subjects||[]).length||!j.examYm||!(j.owned||[]).some(o=>o.id))return [];const devs={};Object.keys(j.subjectDevs||{}).forEach(k=>{devs[k]=JC.correct(j.mockType||'河合',j.subjectDevs[k])});let mp=[];try{mp=JC.materialPlan({band:j.band,subjects:j.subjects,start:S.date,examYm:j.examYm,target:j.dev,devs,owned:j.owned})}catch(e){return []}const out=[];mp.forEach(sp=>{if(sp.missing)return;sp.items.forEach(i=>{if((i.replaced||i.extraOwn||i.fromOwn||i.ownExact)&&!i.post&&!out.some(x=>x.id===i.id))out.push({id:i.id,name:i.name,subject:sp.subject,from:i.replaced?i.replaced.fromName:''})})});return out}
 function jukenDoneStep(w){const j=w.input.juken;jukenInitMats(j);const cat=JC.catalog?JC.catalog():{},us=jukenUsable(j),by={};us.forEach(u=>{(by[u.subject]=by[u.subject]||[]).push(u)});return Object.keys(by).map(sb=>card(sb,by[sb].map(u=>{const m=cat[u.id],st=j.matState[u.id]||'';return select(u.name,'dn|'+u.id,[['','まだ（これから使う）'],['part','途中まで'],['done','終わった']],st)+(st==='part'&&m?field('どこまで終わった？','dp|'+u.id,j.matPos[u.id]==null?'':j.matPos[u.id],'number','required min="1" max="'+m[3]+'" inputmode="numeric"'):'')}).join(''))).join('')||'<div class="empty">計画で使える教材はありません</div>'}
@@ -220,8 +220,6 @@ function reviewView(){const d=doc();let h='';
  h+=scoresBlock(d,false);
  h+=reviewCard(d);
  h+='<div class="actions">'+btn('テストの結果を記録','page','secondary',{page:'scoreTest'})+btn('模試の結果を記録','page','secondary',{page:'scoreMock'})+'</div>';
- const tm=d.records['time:'+S.date],mins=tm?tm.minutes:0;
- h+=card('今日の勉強時間','<form data-form="studytime" class="inputcard">'+hmRow('今日','t',mins)+'<button class="primary">保存する</button></form>');
  return h}
 function reviewCard(d){const up=[];d.plans.forEach(p=>{if(p.status==='active')p.tasks.forEach(t=>{if(t.review&&t.date>=S.date&&!d.records[t.id])up.push(t)})});up.sort((x,y)=>x.date<y.date?-1:1);return card('復習',up.length?'<div class="kv"><span>これからの復習</span><b>'+up.length+'個</b></div><div class="kv"><span>次の復習</span><b>'+esc(mdw(up[0].date))+'</b></div>':'<p class="caption">まだありません</p>')}
 function scoreAddView(kind){const t=kind==='test';return navBack('review')+'<form data-form="score" class="inputcard" novalidate><input type="hidden" name="kind" value="'+kind+'">'+field('日付','date',S.date,'date','required max="'+S.date+'"')+select('科目','subject',H_SUBJ,'英語')+field('名前（なくてもOK）','title','','text','maxlength="40" placeholder="'+(t?'例：期末テスト':'例：12月の模試')+'"')+(t?field('点数','score','','number','required min="0" max="1000" step="1" inputmode="numeric"')+field('平均点（なくてもOK）','avg','','number','min="0" max="1000" step="0.1" inputmode="decimal"')+field('順位（なくてもOK）','rank','','number','min="1" max="5000" step="1" inputmode="numeric"'):field('偏差値','dev','','number','required min="20" max="85" step="0.1" inputmode="decimal"')+select('判定（なくてもOK）','judge',[['','選ばない'],'A','B','C','D','E'],''))+'<button class="primary">記録する</button></form>'}
@@ -393,7 +391,7 @@ function materialsBySubject(a){const order=[];a.materials.forEach(m=>{const sb=m
 function wizardView(){
  const prev=C.active(doc()),w=S.wizard;if(!w)return noPlan();if(w.input.type==='juken'&&!wizardSteps(w.input).includes(w.step))w.step=3;
  const a=w.input,n=w.step,steps=wizardSteps(a),idx=steps.indexOf(n)+1,total=steps.length;
- ensureDraft(a);const q=['どんな計画？','名前と目標','いつからいつまで？',a.type==='juken'?'志望校と今の学力':a.type==='habit'?'毎日のタスク':a.type==='task'?'課題を入れる':'何をどこまで？','勉強できる時間',(w.rebuildId?'この内容で修正しますか？':'この内容で作成しますか？'),'勉強に使える時間','持っている教材は終わっている？','どの教材で作る？'];
+ ensureDraft(a);const q=['どんな計画？','名前と目標','いつからいつまで？',a.type==='juken'?'志望校と今の学力':a.type==='habit'?'毎日のタスク':a.type==='task'?'課題を入れる':'何をどこまで？','勉強できる時間',(w.rebuildId?'この内容で修正しますか？':'この内容で作成しますか？'),'勉強に使える時間','持っている教材は終わっている？','持っている教材は？'];
  const help=[];
  const days=['月','火','水','木','金','土','日'],opts=[[0,'休む'],[30,'30分'],[60,'1時間'],[90,'1時間半'],[120,'2時間'],[180,'3時間']];
  let body='';
@@ -451,6 +449,7 @@ $('phone').addEventListener('click',async e=>{const b=e.target.closest('[data-ac
  if(a==='addPBusy'){captureProf();S.prof.busyDates.push({from:'',to:''});return navigate(S.page==='wizard'?'wizard':'avail')}
  if(a==='removePBusy'){captureProf();S.prof.busyDates.splice(Number(b.dataset.i),1);return navigate(S.page==='wizard'?'wizard':'avail')}
  if(a==='activate'){if(!await ask('この計画を再開しますか？','記録のない取り組むことは停止した日数だけ後ろにずれます。','再開する'))return;return busy(async()=>{await mutate({type:'activate',planId:b.dataset.id});S.page=S.page==='stop'?'stop':'plan'})}
+ if(a==='toggleOwnOpen'){captureWizard();const jj=S.wizard.input.juken,cur=jj.ownOpen===true||(jj.ownOpen==null&&(jj.owned||[]).length>0);jj.ownOpen=!cur;if(cur)jj.useOwn=false;return rerender()}
  if(a==='setUseOwn'){captureWizard();S.wizard.input.juken.useOwn=b.dataset.v==='1';return rerender()}
  if(a==='addOwnText'){captureWizard();const el=document.querySelector('[name=ownText]'),v=el?el.value.trim():'',jj=S.wizard.input.juken,cat=JC.catalog?JC.catalog():{};if(!v)return;const id=Object.keys(cat).find(k=>nz(cat[k][0])===nz(v)&&jukenSubj(jj,cat[k]))||'';if(!jj.owned.some(o=>id?o.id===id:nz(o.name)===nz(v))&&jj.owned.length<20)jj.owned.push({id,name:id?cat[id][0]:v.slice(0,60)});return rerender()}
  if(a==='toggleOwn'){captureWizard();const jj=S.wizard.input.juken,id=b.dataset.id,k=jj.owned.findIndex(o=>o.id===id);if(k>=0)jj.owned.splice(k,1);else if(jj.owned.length<20){const m=(JC.catalog?JC.catalog():{})[id];if(m)jj.owned.push({id,name:m[0]})}return rerender()}  if(a==='removeOwn'){captureWizard();S.wizard.input.juken.owned.splice(Number(b.dataset.i),1);return rerender()}
