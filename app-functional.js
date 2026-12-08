@@ -224,7 +224,7 @@ function reviewView(){const d=doc();let h='';
  h+=scoresBlock(d,false);
  h+=reviewCard(d);
  h+='<div class="actions">'+btn('テストの結果を記録','page','secondary',{page:'scoreTest'})+btn('模試の結果を記録','page','secondary',{page:'scoreMock'})+'</div>';
- {const tm=C.studyMinutes(d,S.date);h+=card('今日の勉強時間','<div class="kv"><span>合計</span><b>'+(tm!=null?hmTxt(tm):'未記録')+'</b></div><p class="caption">時間は今日のタブの教材ごとに入れます</p>')}
+ {const tt=C.studyTotals(d,S.date);h+=card('勉強時間','<div class="kv"><span>今日</span><b>'+hmTxt(tt.today)+'</b></div><div class="kv"><span>今週</span><b>'+hmTxt(tt.week)+'</b></div><div class="kv"><span>今月</span><b>'+hmTxt(tt.month)+'</b></div><div class="kv"><span>開始から</span><b>'+hmTxt(tt.total)+'</b></div><p class="caption">時間は今日のタブの教材ごとに入れます</p>')}
  return h}
 // 復習の日を自分で選ぶ：おすすめの日が入った状態から、日を変えられる
 function reviewDatesForm(t){const pl=taskPlan(t.id),rec=pl?C.reviewDatesFor(pl,S.date):[],lim=pl?(pl.end||pl.goal):S.date,mn=C.add(S.date,1);return '<form data-form="reviewDates">'+field('復習したい番号やページ（なくてもOK）','text','','text','maxlength="200" placeholder="空なら全部"')+rec.map((dt,i)=>field((i+1)+'回目','rd'+i,dt,'date','required min="'+mn+'" max="'+lim+'"')).join('')+'<button class="primary">予約する</button></form>'}
