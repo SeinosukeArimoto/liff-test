@@ -224,6 +224,7 @@ function reviewView(){const d=doc();let h='';
  h+=scoresBlock(d,false);
  h+=reviewCard(d);
  h+='<div class="actions">'+btn('テストの結果を記録','page','secondary',{page:'scoreTest'})+btn('模試の結果を記録','page','secondary',{page:'scoreMock'})+'</div>';
+ {const da=C.dailyAchievement(d,S.date,14);if(da.length)h+=card('日ごとの達成率',da.map(r=>'<div class="dayrate"><span>'+Number(r.date.slice(5,7))+'/'+Number(r.date.slice(8,10))+'（'+'日月火水木金土'[new Date(r.date+'T00:00:00Z').getUTCDay()]+'）'+'</span><i class="dbar"><u style="width:'+Math.min(100,r.pct)+'%"></u></i><b>'+r.pct+'%</b></div>').join('')+'<p class="caption">直近14日のうち、予定があった日です</p>')}
  {const tt=C.studyTotals(d,S.date);h+=card('勉強時間','<div class="kv"><span>今日</span><b>'+hmTxt(tt.today)+'</b></div><div class="kv"><span>今週</span><b>'+hmTxt(tt.week)+'</b></div><div class="kv"><span>今月</span><b>'+hmTxt(tt.month)+'</b></div><div class="kv"><span>開始から</span><b>'+hmTxt(tt.total)+'</b></div><p class="caption">時間は今日のタブの教材ごとに入れます</p>')}
  return h}
 // 復習の日を自分で選ぶ：おすすめの日が入った状態から、日を変えられる
