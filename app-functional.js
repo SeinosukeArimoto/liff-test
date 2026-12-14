@@ -1,6 +1,6 @@
 /* Functional test client. All shared writes use the verified LINE identity on GAS. */
 'use strict';
-const CONFIG={liffId:'2012504695-oSmM1JBO',api:'https://script.google.com/macros/s/AKfycbw4UACUX9iF7v09H6gcsfct7XXvyrlYMA2C1HnOKQFirHL3604BkVITIIczcXldfmNF/exec'};
+const CONFIG={liffId:'2012504695-oSmM1JBO',api:'https://script.google.com/macros/s/AKfycbzEhrd3NqsTNiYET1nm8wzA3jBxVXhXS5oO90PoMc8vwXcrEpoyYYNWf8oN8UilXI2g9w/exec'};
 const VER=(document.currentScript&&document.currentScript.src.split('?v=')[1])||'',ensureUniv=()=>window.JukenUniv?Promise.resolve():new Promise(res=>{const sc=document.createElement('script');sc.src='masters-univ.js?v='+VER;sc.onload=res;sc.onerror=res;document.head.appendChild(sc)});
 const C=StudyCore,$=id=>document.getElementById(id),q=new URLSearchParams(location.search),family=q.get('demo')==='family',demo=q.get('demo')==='1'||family;
 const role=q.get('role')==='teacher'?'teacher':'student';
