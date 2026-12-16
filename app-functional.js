@@ -1,6 +1,6 @@
 /* Functional test client. All shared writes use the verified LINE identity on GAS. */
 'use strict';
-const CONFIG={liffId:'2012504695-oSmM1JBO',api:'https://script.google.com/macros/s/AKfycbzEhrd3NqsTNiYET1nm8wzA3jBxVXhXS5oO90PoMc8vwXcrEpoyYYNWf8oN8UilXI2g9w/exec'};
+const CONFIG={feedback:{url:'https://form.run/@info-hl4Oln1t4qyEcw03RI5t',fields:{name:'',id:'',relation:''}},liffId:'2012504695-oSmM1JBO',api:'https://script.google.com/macros/s/AKfycbzEhrd3NqsTNiYET1nm8wzA3jBxVXhXS5oO90PoMc8vwXcrEpoyYYNWf8oN8UilXI2g9w/exec'};
 const VER=(document.currentScript&&document.currentScript.src.split('?v=')[1])||'',ensureUniv=()=>window.JukenUniv?Promise.resolve():new Promise(res=>{const sc=document.createElement('script');sc.src='masters-univ.js?v='+VER;sc.onload=res;sc.onerror=res;document.head.appendChild(sc)});
 const C=StudyCore,$=id=>document.getElementById(id),q=new URLSearchParams(location.search),family=q.get('demo')==='family',demo=q.get('demo')==='1'||family;
 const role=q.get('role')==='teacher'?'teacher':'student';
@@ -96,6 +96,8 @@ function combo(label,name,items,value,ph,free){COMBO[name]=items;const cur=items
 function comboShow(box,q){const items=COMBO[box.dataset.combo]||[],n=nz(q),hits=(n?items.filter(x=>x.k.includes(n)):items).slice(0,40),L=box.querySelector('.combolist');let h=hits.map(x=>'<button type="button" data-pick="'+esc(x.v)+'"><span>'+esc(x.t)+'</span><small>'+esc(x.s||'')+'</small></button>').join('');if(box.dataset.free&&q.trim()&&!items.some(x=>x.t===q.trim()))h+='<button type="button" data-pick="__free:'+esc(q.trim())+'"><span>「'+esc(q.trim())+'」をその他（手入力）で追加</span></button>';L.innerHTML=h||'<p class="caption pad">見つかりません</p>';L.hidden=false}
 document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||!t.dataset.comboq)return;const box=t.closest('.combo');box.querySelector('input[type=hidden]').value='';comboShow(box,t.value)});
 document.addEventListener('focusin',e=>{const t=e.target;if(t.dataset&&t.dataset.comboq)comboShow(t.closest('.combo'),t.value)});
+// LINEの中では、フォームをLINEの中の別の画面で開く（アプリの画面を残すため）
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a.navlink');if(!a||typeof liff==='undefined'||!liff.isInClient||!liff.isInClient())return;e.preventDefault();liff.openWindow({url:a.href,external:false})});
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pick]');if(b){const box=b.closest('.combo'),h=box.querySelector('input[type=hidden]'),it=(COMBO[box.dataset.combo]||[]).find(x=>x.v===b.dataset.pick);h.value=b.dataset.pick;box.querySelector('[data-comboq]').value=it?it.t:'';box.querySelector('.combolist').hidden=true;h.dispatchEvent(new Event('change',{bubbles:true}));return}if(!(e.target.closest&&e.target.closest('.combo')))document.querySelectorAll('.combolist').forEach(l=>{l.hidden=true})});
 // 入力のたびに画面を作り直しても、スクロールの位置は、そのまま
 function rerender(){const y=window.scrollY,c=$('content'),cy=c?c.scrollTop:0;render();window.scrollTo(0,y);if(c)c.scrollTop=cy}
@@ -103,8 +105,12 @@ function render(){if(S.page!==S._shownPage){S._shownPage=S.page;S._toTop=true}re
  if(!S.ready){$('content').innerHTML='<div class="empty">LINEでの接続を待っています。<br>つながらないときは下のボタンを押してください。</div>'+btn('接続をやり直す','refresh','primary');$('nav').innerHTML='';return}
  const views={students:studentsView,detail:()=>detailView()+memosBlock(doc())+scoresBlock(doc(),true),today:todayView,notices:noticesView,plan:planView,settings:settingsView,wizard:wizardView,edit:editView,history:historyView,report:reportView,editTask:editTaskView,skip:skipView,pdf:pdfView,feedback:feedbackView,roadmap:roadmapView,upper:upperView,avail:availView,overview:overviewView,review:reviewView,scoreTest:()=>scoreAddView('test'),scoreMock:()=>scoreAddView('mock'),scoreImg:scoreImgView,stop:stopView,addMat:addMatView,dropMat:dropMatView,taskList:taskListView,editMats:editMatsView};let _html=(views[S.page]||todayView)();if(!/class="page-title"/.test(_html)&&S.page!=='wizard'&&title[S.page]){const _t='<h1 class="page-title">'+esc(title[S.page])+'</h1>',_m=/^<button[^>]*class="back"[^>]*>[\s\S]*?<\/button>/.exec(_html);_html=_m?_m[0]+_t+_html.slice(_m[0].length):_t+_html}$('content').innerHTML=identityBar()+_html;if(S._toTop){S._toTop=false;toTop()}
  $('nav').innerHTML=S.page==='wizard'?'':S.role==='teacher'?btn('生徒','page',S.page==='students'||S.page==='detail'?'on':'',{page:'students'}):(doc().plans.length?btn('☀ 今日','page',S.page==='today'?'on':'',{page:'today'}):'')+btn('▤ 計画','page',S.page!=='today'&&S.page!=='wizard'&&!REVIEW_PAGES.includes(S.page)?'on':'',{page:'plan'})+(doc().plans.length?btn('✎ 振り返り','page',REVIEW_PAGES.includes(S.page)?'on':'',{page:'review'}):'');
+ if(S.page!=='wizard')$('nav').insertAdjacentHTML('beforeend',feedbackLink());
  document.querySelectorAll('#nav .on').forEach(b=>b.setAttribute('aria-current','page'));restoreFormDraft();hmCheck();
 }
+// 下のメニューに常に出す、ご意見・不具合のフォームへのリンク（生徒の画面では、氏名・生徒ID・続柄を初期値として付ける）
+// 初期値は、既存DBの生徒IDとつながっているときだけ付ける（対応表を使う前は、生徒IDの代わりにLINEの番号が入っているため）。表示名がないときは、氏名を付けない
+function feedbackLink(){const it=S.role==='student'?item():null,linked=it&&!/^U[0-9a-f]{32}$/.test(it.studentId),u=C.feedbackUrl(CONFIG.feedback,linked?{name:it.name&&it.name!==it.studentId?it.name:'',id:it.studentId,relation:it.relation||''}:null);return u?'<a class="navlink" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer" aria-label="ご意見・不具合の報告"><span class="ni" aria-hidden="true">✉</span><span>ご意見<br>不具合</span></a>':''}
 // 画面の最上部に出す、現在地（どの画面にいるか）
 function relationLabel(r){return r==='母'||r==='父'?'保護者（'+r+'）':r==='本人'?'生徒本人':''}
 // 生徒の画面の上に出す：保護者としてログイン中の表示と、生徒の切り替え（1つのLINEに複数の生徒が付くとき）
